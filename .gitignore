@@ -1,0 +1,75 @@
+# --- local weights, dumps, caches (stay on disk; never delete) ---
+models/
+data/raw/
+data/processed/embeddings/
+data/processed/features/
+data/processed/cnn1d/
+data/processed/calibration/
+data/splits/mmseqs_tmp/
+data/splits/mmseqs/*.fasta
+archive/
+research/
+
+# sequence dumps (do not vendor DRAMP/AMPlify FASTAs)
+*.fasta
+*.fa
+*.xlsx
+
+# checkpoints / arrays
+*.pt
+*.joblib
+*.npz
+*.ckpt
+*.h5
+*.pkl
+
+# secrets / env
+.env
+.env.*
+.streamlit/secrets.toml
+
+# frontend
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+
+# python / notebooks
+__pycache__/
+*.pyc
+*.py[cod]
+*$py.class
+.pytest_cache/
+.ipynb_checkpoints/
+notebooks/.ipynb_checkpoints/
+
+# external benchmark tools & raw database dumps (stay local)
+AI4AMP_predictor/
+AMPlify/
+AmpGram/
+Antimicrobial-Peptides/
+DBAASP/
+HemoPred/
+hemopi2/
+macrel/
+peptide-prediction-list/
+peptidy/
+sAMPpred-GAT/
+esm/
+
+# documents / raw presentation PDFs
+*.pdf
+
+# huggingface / tooling
+.cache/
+*.Zone.Identifier
+*:Zone.Identifier
+.antigravity/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# intermediate benchmark scratch & alignments
+reports/benchmarks/cache/**/*.m8
+reports/benchmarks/cache/**/*.fasta
+reports/benchmarks/cache/**/tmp_*

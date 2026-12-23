@@ -1,0 +1,32 @@
+{
+  "kind": "strict_mmseqs2_length_matched_v2",
+  "seed": 42,
+  "bin_width_aa": 5,
+  "ood_homologs_removed": 15205,
+  "mixed_clusters_quarantined": 45,
+  "mixed_seqs_quarantined": 895,
+  "assertions_passed": true,
+  "splits": {
+    "train": {
+      "n": 4990,
+      "n_pos": 2495,
+      "n_neg": 2495,
+      "median_len_pos": 27.0,
+      "median_len_neg": 26.0
+    },
+    "val": {
+      "n": 596,
+      "n_pos": 298,
+      "n_neg": 298,
+      "median_len_pos": 20.0,
+      "median_len_neg": 20.0
+    },
+    "test": {
+      "n": 544,
+      "n_pos": 272,
+      "n_neg": 272,
+      "median_len_pos": 20.0,
+      "median_len_neg": 20.0
+    }
+  }
+}
