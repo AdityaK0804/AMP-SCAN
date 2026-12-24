@@ -1,0 +1,9 @@
+# Files that run inside the Linux container must keep LF endings even when the
+# repository is checked out on Windows. Git's autocrlf converts them on checkout, and
+# bash then fails on the first line with "set: pipefail: invalid option name", because
+# the trailing carriage return becomes part of the option name. The committed blobs are
+# already LF, so this only affects local builds — but a `docker build` on Windows
+# produces a broken image without it.
+*.sh text eol=lf
+Dockerfile text eol=lf
+.dockerignore text eol=lf

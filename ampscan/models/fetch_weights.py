@@ -126,12 +126,103 @@ def fetch_weights(
     return written
 
 
+def _blob_token() -> str | None:
+    """The credential for a private Vercel Blob store.
+
+    On Vercel the project gets a short-lived OIDC token; elsewhere (CI, a laptop, another
+    host) a long-lived read/write token is the documented fallback. Prefer OIDC when both
+    are set, matching the order the Vercel SDKs use.
+    """
+    for var in ("VERCEL_OIDC_TOKEN", "BLOB_READ_WRITE_TOKEN", "VERCEL_BLOB_READ_WRITE_TOKEN"):
+        value = os.environ.get(var)
+        if value:
+            return value
+    return None
+
+
+def fetch_weights_blob(
+    base_url: str,
+    dest: Path,
+    profile: str = "fast",
+    token: str | None = None,
+    optional: tuple[str, ...] = AUX_FILES,
+    force: bool = False,
+) -> list[Path]:
+    """Download the files for `profile` from a private Vercel Blob store into `dest`.
+
+    `base_url` is the store's private origin plus any prefix, e.g.
+    `https://<store-id>.private.blob.vercel-storage.com/ampscan/`. Each file keeps the
+    same relative path it has in the Hugging Face layout, so the two sources are
+    interchangeable and the service does not care which one ran.
+
+    Uses urllib rather than requests so the deployment image needs no extra dependency.
+    """
+    import urllib.error
+    import urllib.request
+
+    wanted = PROFILES.get(profile)
+    if wanted is None:
+        raise SystemExit(f"Unknown profile {profile!r}; choose one of {sorted(PROFILES)}.")
+    if not token:
+        raise SystemExit(
+            "No Blob token: set VERCEL_OIDC_TOKEN (on Vercel) or BLOB_READ_WRITE_TOKEN."
+        )
+
+    root = base_url if base_url.endswith("/") else base_url + "/"
+    dest.mkdir(parents=True, exist_ok=True)
+    written: list[Path] = []
+    for rel in wanted:
+        target = dest / rel
+        if target.exists() and target.stat().st_size > 0 and not force:
+            print(f"[weights] present, skipping: {target}", flush=True)
+            written.append(target)
+            continue
+        request = urllib.request.Request(
+            root + rel,
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=60) as response:
+                payload = response.read()
+        except urllib.error.HTTPError as exc:
+            if exc.code == 404 and rel in optional:
+                # Only a 404 proves absence; a network error raises instead, so this
+                # never deletes weights over a transient failure.
+                if force and target.exists():
+                    target.unlink()
+                    print(f"[weights] removed stale {rel}: not in the blob store", flush=True)
+                else:
+                    print(f"[weights] optional file not in the blob store: {rel}", flush=True)
+                continue
+            if exc.code in (401, 403):
+                raise SystemExit(
+                    f"Blob store refused the token for {rel} (HTTP {exc.code}). An OIDC "
+                    "token expires; outside Vercel use BLOB_READ_WRITE_TOKEN."
+                ) from exc
+            raise
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(payload)
+        size_mb = len(payload) / 1e6
+        print(f"[weights] downloaded {rel} ({size_mb:.2f} MB) -> {target}", flush=True)
+        written.append(target)
+    return written
+
+
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Fetch AMPscan weights from a Hugging Face model repo.")
+    parser = argparse.ArgumentParser(
+        description="Fetch AMPscan weights from a Hugging Face model repo or a Vercel Blob store."
+    )
     parser.add_argument(
         "--repo",
         default=os.environ.get("AMPSCAN_WEIGHTS_REPO", ""),
         help="Hugging Face model repo id (or set AMPSCAN_WEIGHTS_REPO).",
+    )
+    parser.add_argument(
+        "--blob-base",
+        default=os.environ.get("AMPSCAN_WEIGHTS_BLOB_BASE", ""),
+        help="Private Vercel Blob base URL, e.g. "
+        "https://<store-id>.private.blob.vercel-storage.com/ampscan/ "
+        "(or set AMPSCAN_WEIGHTS_BLOB_BASE). Takes precedence over --repo.",
     )
     parser.add_argument(
         "--dest",
@@ -154,8 +245,21 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
 
+    if args.blob_base:
+        fetch_weights_blob(
+            base_url=args.blob_base,
+            dest=Path(args.dest),
+            profile=args.profile,
+            token=_blob_token(),
+            force=args.force,
+        )
+        return 0
+
     if not args.repo:
-        msg = "No model repo given: pass --repo or set AMPSCAN_WEIGHTS_REPO."
+        msg = (
+            "No weight source given: pass --blob-base or --repo "
+            "(or set AMPSCAN_WEIGHTS_BLOB_BASE or AMPSCAN_WEIGHTS_REPO)."
+        )
         if args.allow_missing:
             print(f"[weights] {msg} Starting without weights; scoring routes will return 503.", flush=True)
             return 0

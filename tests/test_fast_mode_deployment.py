@@ -10,6 +10,8 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
+import tempfile
+from pathlib import Path
 
 import pytest
 
@@ -60,13 +62,21 @@ def test_fast_profile_lists_exactly_the_two_required_artifacts():
 
 
 def _bare_service(*, deep_stack: bool, teacher: bool, v31_dir=None):
-    """A service object with the two Stage 2 flags set, without touching the filesystem."""
+    """A service object with the two Stage 2 flags set, without touching the filesystem.
+
+    `v31_dir` must point somewhere with no teacher artifacts in it, because
+    `teacher_artifacts_present()` deliberately re-stats the directory whenever the flag is
+    False, so that a `--profile deep` fetch is picked up by a running process. Defaulting
+    to the real `models/v31` made these tests pass only while the checkout had no weights:
+    once a developer trained or fetched any, the re-stat found the real artifacts and the
+    flag flipped under the test. Use a directory that is empty by construction.
+    """
     from ampscan.models.service import AMPscanService
 
     svc = AMPscanService.__new__(AMPscanService)
     svc.has_deep_stack = deep_stack
     svc.has_teacher_artifacts = teacher
-    svc.v31_dir = v31_dir if v31_dir is not None else ROOT / "models" / "v31"
+    svc.v31_dir = Path(v31_dir) if v31_dir is not None else Path(tempfile.mkdtemp()) / "v31"
     return svc
 
 
@@ -214,3 +224,41 @@ def test_forced_refresh_drops_optional_weights_the_new_source_lacks(tmp_path):
 
     assert not stale.exists(), "optional weights absent from the new source must be removed"
     assert (tmp_path / "v31" / "ampscan_fast_student.onnx").read_bytes() == b"new-repo-weights"
+
+
+def test_path_prefix_stripping_serves_both_prefixed_and_bare_paths():
+    """Vercel forwards `/api/...` to the container instead of stripping it.
+
+    The docs are explicit that the service receives the original path, so without this
+    the deployed API would 404 on every route while working perfectly in local dev,
+    where the Next.js rewrite strips the prefix first. Both shapes must work.
+    """
+    from fastapi.testclient import TestClient
+
+    from services.predict_api.main import _StripPathPrefix, app
+
+    client = TestClient(_StripPathPrefix(app, "/api"))
+
+    prefixed = client.get("/api/health")
+    assert prefixed.status_code == 200
+    assert prefixed.json()["version"] == "3.1.0"
+
+    # A proxy that already stripped the prefix must keep working through the same image.
+    bare = client.get("/health")
+    assert bare.status_code == 200
+
+    # A path that merely starts with the same letters is not a prefix match.
+    assert client.get("/apifoo").status_code == 404
+
+
+def test_blob_weight_source_needs_a_token():
+    """A misconfigured blob store must fail loudly, not boot a weightless container."""
+    from ampscan.models.fetch_weights import fetch_weights_blob
+
+    with pytest.raises(SystemExit, match="No Blob token"):
+        fetch_weights_blob(
+            base_url="https://store.private.blob.vercel-storage.com/ampscan/",
+            dest=ROOT / "models",
+            profile="fast",
+            token=None,
+        )

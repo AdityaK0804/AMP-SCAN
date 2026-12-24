@@ -18,7 +18,7 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -57,6 +57,36 @@ app.add_middleware(
     allow_methods=["GET", "POST", "OPTIONS"],
     allow_headers=["Content-Type", "Accept", "Authorization"],
 )
+
+# Hosts that route by path prefix forward the prefix to the service rather than stripping
+# it: on Vercel, `GET /api/predict` arrives here as `/api/predict`, which matches no route
+# and would 404. Set AMPSCAN_STRIP_PATH_PREFIX=/api there. Both shapes keep working, so
+# the same image serves a prefixed host and a proxy that already strips (the Next.js dev
+# rewrite), and nothing changes when the variable is unset.
+_strip_prefix = (os.environ.get("AMPSCAN_STRIP_PATH_PREFIX") or "").rstrip("/")
+
+
+class _StripPathPrefix:
+    """ASGI middleware removing a leading path prefix before routing."""
+
+    def __init__(self, inner: Any, prefix: str) -> None:
+        self._inner = inner
+        self._prefix = prefix
+
+    async def __call__(self, scope: dict, receive: Any, send: Any) -> None:
+        if scope.get("type") in ("http", "websocket"):
+            path = scope.get("path", "")
+            if path == self._prefix or path.startswith(self._prefix + "/"):
+                scope = dict(scope)
+                scope["path"] = path[len(self._prefix) :] or "/"
+                raw = scope.get("raw_path")
+                if isinstance(raw, bytes):
+                    encoded = self._prefix.encode()
+                    if raw.startswith(encoded):
+                        scope["raw_path"] = raw[len(encoded) :] or b"/"
+                # Keep root_path in step so generated URLs still carry the prefix.
+                scope["root_path"] = scope.get("root_path", "") + self._prefix
+        await self._inner(scope, receive, send)
 
 
 @app.exception_handler(DeepStackUnavailable)
@@ -241,3 +271,9 @@ def explain(req: ExplainRequest):
         "shap_error": shap_error,
         "physicochemical": opt["wild_type"]["physicochemical"],
     }
+
+
+# What a container host serves. `app` stays a plain FastAPI instance so tests and local
+# runs are unaffected; only this name carries the prefix stripping, and only when
+# AMPSCAN_STRIP_PATH_PREFIX is set.
+asgi_app: Any = _StripPathPrefix(app, _strip_prefix) if _strip_prefix else app
