@@ -945,6 +945,7 @@
   scrollbar-width: thin;
 }
 /* The folding cover travels outside the spread until the dialog closes. */
+.journalBody:has(.turnSheet),
 .notebook.shutting .journalBody {
   overflow: visible;
   animation: none;
@@ -1356,7 +1357,7 @@
 }
 .openSpread {
   position: relative;
-  perspective: 1700px;
+  perspective: 3800px;
   grid-template-columns: 1fr 1fr;
 }
 .turnSheet {
@@ -1378,14 +1379,6 @@
 }
 .turnBack {
   transform: rotateY(180deg);
-  background:
-    repeating-linear-gradient(transparent 0 30px, #a6794530 30px 31px),
-    linear-gradient(90deg, #fff5dd, #fae4ba 83%, #b89663);
-  border-radius: 10px 0 0 10px;
-  color: #876542;
-  text-align: center;
-  padding-top: 25px;
-  font-family: Georgia, serif;
 }
 .turnSheet:after {
   content: "";
@@ -1475,8 +1468,9 @@
 }
 @media (max-width: 650px) {
   .turnSheet {
-    inset: 44px 0 0;
+    inset: 0;
   }
+  .turnSheet .turnBack { display: none; }
   .closingCover {
     left: 0;
   }
@@ -1493,11 +1487,37 @@
 
 /* ---- Live classification readout ------------------------------------- */
 .demoSlip.withReadout {
-  width: min(470px, 90vw);
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: clamp(14px, 2.6svh, 22px);
   max-height: min(82svh, 760px);
-  overflow: auto;
-  overscroll-behavior: contain;
   text-align: left;
+}
+.withReadout > .readout {
+  min-width: 0;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.withReadout > button {
+  justify-self: start;
+  justify-content: center;
+  min-height: 44px;
+}
+.scope .withReadout:has(.problem) {
+  width: min(460px, 92vw);
+}
+.withReadout .problem h2 {
+  margin-top: 8px;
+  font-size: clamp(24px, 3vw, 31px);
+}
+.withReadout .problem p {
+  line-height: 1.5;
+  font-size: 14px;
+}
+@media (max-width: 520px) {
+  .withReadout > button { width: 100%; }
 }
 .readout small {
   display: flex;
@@ -1623,7 +1643,7 @@
 }
 .leaf .entrySeq {
   display: block;
-  margin-top: 12px;
+  margin-block: 12px 18px;
   padding: 7px 10px;
   font:
     12px/1.55 ui-monospace,
@@ -1649,6 +1669,7 @@
 /* Keep navigation, paper and the bottom action row together at laptop heights.
    The body remains scrollable for extreme zoom or an on-screen keyboard. */
 .notebook .openSpread > :is(aside, .leaf),
+.notebook .turnBack,
 .notebook .turnFace {
   padding-block: clamp(16px, 4svh, 42px) 42px;
   padding-inline: clamp(20px, 3vw, 38px);
@@ -1656,7 +1677,6 @@
 .notebook .leaf { min-height: clamp(410px, 58svh, 555px); }
 .notebook .dragHint { bottom: 10px; font-size: 12px; }
 .notebook .leaf h2 { margin: 4px 0 10px; }
-.notebook .leaf textarea:not(.seqField) { height: 62px; }
 .notebook .journalActions { margin-top: 10px; }
 .scope .demoSlip.withReadout {
   width: min(540px, 92vw);
@@ -1664,6 +1684,7 @@
 }
 @media (max-height: 820px), (max-width: 650px) {
   .notebook .openSpread > :is(aside, .leaf),
+  .notebook .turnBack,
   .notebook .turnFace { padding-block: 15px 34px; }
   .notebook .journalBar { margin: 4px 0 8px; }
   .notebook .leaf h2 { font-size: 26px; margin: 0 0 5px; }
@@ -1683,7 +1704,6 @@
 @media (max-height: 680px) {
   .notebook .dragHint { display: none; }
   .notebook .openSpread > .leaf, .notebook .turnFace { padding-block: 12px 16px; min-height: 0; }
-  .notebook .leaf textarea:not(.seqField) { height: 31px; }
   .notebook .leaf blockquote { max-height: 110px; }
 }
 
@@ -1715,29 +1735,18 @@
   display: flex; align-items: center; gap: 7px;
   font: 500 23px/1.2 "Fraunces Variable", serif;
 }
-.sampleTabs { display: flex; gap: 6px; margin: 10px 0 8px; }
-.notebook .sampleTabs button {
-  width: auto; margin: 0; padding: 6px 12px; border: 1px solid #ad895f;
-  border-radius: 22px; font-size: 13px; transition: background-color .18s;
-}
-.notebook .sampleTabs button[aria-pressed=true] {
-  color: #fff9e7; background: #305645; border-color: #305645;
-}
-.notebook .noteSamples p { font: italic 14px/1.35 Georgia, serif; }
+.notebook .noteSamples p { margin-top: 8px; font-size: 14px; }
 @media (max-height: 730px) and (min-width: 651px) {
   .notebook aside h2 { font-size: 24px; margin: 0 0 4px; }
   .notebook aside .savedPages { margin: 6px 0; }
   .noteSamples { margin-top: 6px; padding-top: 8px; }
-  .sampleTabs { margin: 6px 0; }
 }
 @media (max-width: 650px) {
   .notebook .openSpread > aside { flex-wrap: wrap; gap: 0; padding-block: 6px; }
   .noteSamples { width: 100%; margin: 4px 0 0; padding-top: 4px; }
   .noteSamples h3 { display: inline-flex; font-size: 15px; }
   .noteSamples h3 svg { display: none; }
-  .sampleTabs { display: inline-flex; margin: 0 0 0 10px; }
-  .notebook .sampleTabs button { font-size: 12px; padding: 3px 8px; }
-  .notebook .noteSamples p { display: block; font-size: 12px; margin: 4px 0 0; }
+  .notebook .noteSamples p { display: inline; font-size: 12px; margin-left: 10px; }
 }
 @media (max-width: 650px) and (max-height: 700px) {
   .notebook .leaf .seqField { height: 42px; }

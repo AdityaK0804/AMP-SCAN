@@ -1,4 +1,5 @@
 "use client";
+import { flushSync } from "react-dom";
 import { useRef, useState, useEffect } from "react";
 import {
   ArrowDown,
@@ -21,11 +22,6 @@ type Entry = {
   /** Absent on entries saved before sequences were wired up. */
   seq?: string;
 };
-const examples = [
-  { title: "Magainin-2", note: "Reading group · Check how the original paper names this peptide before citing it." },
-  { title: "LL-37", note: "Lab meeting · Add the source and figure number to the shared reading list." },
-];
-
 const storage = "ampscan.preview.journal.1";
 export default function Journal({
   status,
@@ -37,9 +33,10 @@ export default function Journal({
   requestOpen: number;
 }) {
   const [entries, setEntries] = useState<Entry[]>([]);
-  const [example, setExample] = useState(0);
-  const [page, setPage] = useState(0);
-  const [body, setBody] = useState("");
+  const [targetPage, setTargetPage] = useState<number | null>(null);
+  const sheetRef = useRef<HTMLDivElement>(null);
+  const [selected, setPage] = useState<number | null>(null);
+  const page = selected ?? entries.length;
   const [seq, setSeq] = useState("");
   const [notice, setNotice] = useState("");
   const cover = useRef<HTMLButtonElement>(null);
@@ -57,7 +54,8 @@ export default function Journal({
   const modal = useRef<HTMLDialogElement>(null);
   const current = entries[page],
     latest = entries.length;
-  const historyStart = Math.max(0, Math.min(page - 1, latest - 3));
+  const leftPage = Math.min(page, targetPage ?? page);
+  const rightPage = Math.max(page, targetPage ?? page);
   useEffect(() => {
     try {
       const saved = JSON.parse(localStorage.getItem(storage) ?? "[]");
@@ -77,13 +75,12 @@ export default function Journal({
         ...entry,
         label: entry.label.replace(/^DEMO-(\d+)$/, "Entry $1"),
       })));
-      setPage(saved.length);
     } catch {
       setNotice("Could not read local history.");
     }
   }, []);
   function open() {
-    setPage(entries.length);
+    setPage(null);
     modal.current?.showModal();
     modal.current?.focus({ preventScroll: true });
   }
@@ -94,29 +91,11 @@ export default function Journal({
     const right = leaf.current;
     if (!right || !direction || turning.current || closing.current || reduced())
       return;
-    const sheet = document.createElement("div");
-    sheet.className = "turnSheet";
-    sheet.setAttribute("aria-hidden", "true");
-    sheet.inert = true;
-    const face = right.cloneNode(true) as HTMLElement;
-    face.removeAttribute("id");
-    face.className = "leaf turnFace";
-    face.querySelectorAll("[id]").forEach((n) => n.removeAttribute("id"));
-    if (direction < 0) {
-      const target = entries[destination];
-      if (target) {
-        const heading = document.createElement("h2"),
-          summary = document.createElement("blockquote");
-        heading.textContent = target.label;
-        summary.textContent = target.body || "No notes added.";
-        face.replaceChildren(heading, summary);
-      }
-    }
-    const back = document.createElement("div");
-    back.className = "turnBack";
-    back.textContent = "AMPscan  ·  " + String(page + 1);
-    sheet.append(face, back);
-    right.parentElement!.appendChild(sheet);
+    // Mount both faces before the first pointer frame. The exposed page
+    // underneath is already the destination, even during a slow drag.
+    flushSync(() => setTargetPage(destination));
+    const sheet = sheetRef.current!;
+    sheet.style.top = right.offsetTop + "px";
     drag.current = { sheet, direction, fraction: 0 };
     positionSheet(0);
   }
@@ -134,7 +113,7 @@ export default function Journal({
   function moveSheet(px: number) {
     const direction = px < 0 ? 1 : -1;
     if (drag.current?.direction !== direction) {
-      drag.current?.sheet.remove();
+      if (drag.current) setTargetPage(null);
       drag.current = null;
       if (page + direction < 0 || page + direction > latest) return;
       startTurn(direction);
@@ -156,21 +135,24 @@ export default function Journal({
     turning.current = true;
     const { sheet, direction, fraction } = active;
     const end = next === page ? 0 : 1;
-    if (end === 1 && direction === 1) setPage(next);
     const animation = sheet.animate(
       [
         { transform: angle(direction, fraction) },
         { transform: angle(direction, end) },
       ],
       {
-        duration: Math.max(240, Math.abs(end - fraction) * 720),
+        duration: Math.max(240, Math.abs(end - fraction) * 520),
         fill: "forwards",
         easing: "cubic-bezier(.22,.55,.25,1)",
       },
     );
     await animation.finished.catch(() => {});
-    if (end === 1) setPage(next);
-    sheet.remove();
+    if (!closing.current) {
+      flushSync(() => {
+        setPage(next);
+        setTargetPage(null);
+      });
+    }
     turning.current = false;
   }
   async function close(after?: () => void) {
@@ -178,7 +160,7 @@ export default function Journal({
       button = cover.current;
     if (!button || !dialog || closing.current) return;
     closing.current = true;
-    drag.current?.sheet.remove();
+    flushSync(() => setTargetPage(null));
     drag.current = null;
     origin.current = null;
     const spread = dialog.querySelector(".openSpread") as HTMLElement;
@@ -237,7 +219,7 @@ export default function Journal({
     const cleaned = seq.trim();
     const record: Entry = {
       label: "Entry " + String(latest + 1).padStart(2, "0"),
-      body,
+      body: "",
       date: Date.now(),
       view: "Microscope",
       seq: cleaned,
@@ -251,12 +233,112 @@ export default function Journal({
     }
     setEntries(next);
     setPage(latest);
-    setBody("");
     setSeq("");
     if (play) {
       void close(() => onPlay(record.label, record.body, record.seq));
     }
   }
+  function renderHistory(index: number, moving = false) {
+    const historyStart = Math.max(0, Math.min(index - 1, latest - 3));
+    return (
+      <aside className={moving ? "turnBack" : undefined}>
+        <h2>
+          <BookOpen size={21} />
+          History
+        </h2>
+        <p className="historyStatus" role="status">
+          {notice || (index > 0 ? "Drag right to go back" : "Saved in this browser")}
+        </p>
+        <div className="savedPages">
+          {!entries.length && <em>Your saved entries will appear here.</em>}
+          {entries.slice(historyStart, historyStart + 3).map((entry, offset) => {
+            const i = historyStart + offset;
+            return (
+              <button
+                key={i}
+                aria-current={index === i ? "page" : undefined}
+                onClick={() => go(i)}
+              >
+                <span>{String(i + 1).padStart(2, "0")}</span>
+                {entry.label}
+              </button>
+            );
+          })}
+        </div>
+        {latest > 3 && (
+          <button className="lastSaved" onClick={() => go(latest - 1)}>
+            Latest saved entry ↗
+          </button>
+        )}
+        <section className="noteSamples" aria-label="Examples">
+          <h3><Bookmark size={17} /> Examples</h3>
+          <p>Magainin-2 · LL-37</p>
+        </section>
+      </aside>
+    );
+  }
+
+  function renderLeaf(index: number, moving = false) {
+    const current = entries[index];
+    return (
+      <section className={moving ? "leaf turnFace" : "leaf"} ref={moving ? undefined : leaf}>
+        <small>
+          {current
+            ? new Date(current.date).toLocaleString()
+            : "Microscope"}
+        </small>
+        {current ? (
+          <>
+            <h2>{current.label}</h2>
+            <p>{current.view}</p>
+            {current.seq && <code className="entrySeq">{current.seq}</code>}
+            {current.body && <blockquote>{current.body}</blockquote>}
+            <button
+              className="inkAction"
+              onClick={() => {
+                void close(() => onPlay(current.label, current.body, current.seq));
+              }}
+            >
+              <Play size={15} />
+              {current.seq ? "Classify again" : "Replay animation"}
+            </button>
+          </>
+        ) : (
+          <>
+            <h2>New entry</h2>
+            <label>
+              Peptide sequence
+              <textarea
+                className="seqField"
+                value={seq}
+                spellCheck={false}
+                placeholder="Enter text here…"
+                maxLength={2000}
+                onChange={(e) => setSeq(e.target.value)}
+              />
+            </label>
+            <p className="seqHint">
+              5 to 100 standard amino acids, or one FASTA record. Leave it empty for the
+              animation alone.
+            </p>
+            <p>{status}</p>
+            <div className="journalActions">
+              <button onClick={() => save(false)}>
+                <Check size={16} />
+                Save
+              </button>
+              <button className="inkAction" onClick={() => save(true)}>
+                <Play size={14} />
+                {seq.trim() ? "Save & classify" : "Save & play"}
+              </button>
+            </div>
+          </>
+        )}
+        <span className="dragHint">← Drag or use the arrows →</span>
+      </section>
+    );
+  }
+
   return (
     <>
       <button
@@ -366,110 +448,14 @@ export default function Journal({
               if (swiping.current && e.detail > 0) e.stopPropagation();
             }}
           >
-            <aside>
-              <h2>
-                <BookOpen size={21} />
-                History
-              </h2>
-              <p className="historyStatus" role="status">
-                {notice || (page > 0 ? "Drag right to go back" : "Saved in this browser")}
-              </p>
-              <div className="savedPages">
-                {!entries.length && <em>Your saved entries will appear here.</em>}
-                {entries.slice(historyStart, historyStart + 3).map((entry, offset) => {
-                  const i = historyStart + offset;
-                  return (
-                    <button
-                      key={i}
-                      aria-current={page === i ? "page" : undefined}
-                      onClick={() => go(i)}
-                    >
-                      <span>{String(i + 1).padStart(2, "0")}</span>
-                      {entry.label}
-                    </button>
-                  );
-                })}
+            {renderHistory(leftPage)}
+            {renderLeaf(rightPage)}
+            {targetPage !== null && (
+              <div className="turnSheet" ref={sheetRef} aria-hidden="true" inert>
+                {renderLeaf(leftPage, true)}
+                {renderHistory(rightPage, true)}
               </div>
-              {latest > 3 && (
-                <button className="lastSaved" onClick={() => go(latest - 1)}>
-                  Latest saved entry ↗
-                </button>
-              )}
-              <section className="noteSamples" aria-label="Examples">
-                <h3><Bookmark size={17} /> Examples</h3>
-                <section className="sampleTabs">
-                  {examples.map((item, i) => (
-                    <button key={item.title} aria-pressed={example === i}
-                      onClick={() => setExample(i)}>{item.title}</button>
-                  ))}
-                </section>
-                <p aria-live="polite">{examples[example].note}</p>
-              </section>
-            </aside>
-            <section className="leaf" key={page} ref={leaf}>
-              <small>
-                {current
-                  ? new Date(current.date).toLocaleString()
-                  : "Microscope"}
-              </small>
-              {current ? (
-                <>
-                  <h2>{current.label}</h2>
-                  <p>{current.view}</p>
-                  {current.seq && <code className="entrySeq">{current.seq}</code>}
-                  <blockquote>{current.body || "No notes added."}</blockquote>
-                  <button
-                    className="inkAction"
-                    onClick={() => {
-                      void close(() => onPlay(current.label, current.body, current.seq));
-                    }}
-                  >
-                    <Play size={15} />
-                    {current.seq ? "Classify again" : "Replay animation"}
-                  </button>
-                </>
-              ) : (
-                <>
-                  <h2>New entry</h2>
-                  <label>
-                    Peptide sequence
-                    <textarea
-                      className="seqField"
-                      value={seq}
-                      spellCheck={false}
-                      placeholder="Enter text here…"
-                      maxLength={2000}
-                      onChange={(e) => setSeq(e.target.value)}
-                    />
-                  </label>
-                  <p className="seqHint">
-                    5 to 100 standard amino acids, or one FASTA record. Leave it empty for the
-                    animation alone.
-                  </p>
-                  <label>
-                    Notes
-                    <textarea
-                      value={body}
-                      placeholder="Write a note here…"
-                      maxLength={600}
-                      onChange={(e) => setBody(e.target.value)}
-                    />
-                  </label>
-                  <p>{status}</p>
-                  <div className="journalActions">
-                    <button onClick={() => save(false)}>
-                      <Check size={16} />
-                      Save
-                    </button>
-                    <button className="inkAction" onClick={() => save(true)}>
-                      <Play size={14} />
-                      {seq.trim() ? "Save & classify" : "Save & play"}
-                    </button>
-                  </div>
-                </>
-              )}
-              <span className="dragHint">← Drag or use the arrows →</span>
-            </section>
+            )}
           </div>
         </div>
       </dialog>
