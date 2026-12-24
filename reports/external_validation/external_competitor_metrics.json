@@ -1,0 +1,324 @@
+{
+  "ampbenchmark_filtered": {
+    "n": 5567,
+    "n_pos": 793,
+    "n_neg": 4774,
+    "prevalence": 0.1424,
+    "metrics": {
+      "v31_deep_teacher": {
+        "n": 5567,
+        "roc_auc": 0.9437,
+        "pr_auc": 0.8663,
+        "accuracy": 0.8893,
+        "macro_f1": 0.8105,
+        "mcc": 0.6426,
+        "ece_15": 0.1742,
+        "brier": 0.0888,
+        "sensitivity": 0.8575,
+        "specificity": 0.8946
+      },
+      "v31_cascade": {
+        "n": 5567,
+        "roc_auc": 0.9423,
+        "pr_auc": 0.8575,
+        "accuracy": 0.8897,
+        "macro_f1": 0.8111,
+        "mcc": 0.6439,
+        "ece_15": 0.175,
+        "brier": 0.0896,
+        "sensitivity": 0.8588,
+        "specificity": 0.8948
+      },
+      "v31_fast_onnx": {
+        "n": 5567,
+        "roc_auc": 0.9357,
+        "pr_auc": 0.8349,
+        "accuracy": 0.8777,
+        "macro_f1": 0.7957,
+        "mcc": 0.6189,
+        "ece_15": 0.19,
+        "brier": 0.1006,
+        "sensitivity": 0.8575,
+        "specificity": 0.881
+      },
+      "v30_stacked_ensemble": {
+        "n": 5567,
+        "roc_auc": 0.9255,
+        "pr_auc": 0.8362,
+        "accuracy": 0.734,
+        "macro_f1": 0.656,
+        "mcc": 0.4396,
+        "ece_15": 0.2942,
+        "brier": 0.1784,
+        "sensitivity": 0.9054,
+        "specificity": 0.7055
+      },
+      "ai4amp": {
+        "n": 5567,
+        "roc_auc": 0.9461,
+        "pr_auc": 0.8631,
+        "accuracy": 0.9147,
+        "macro_f1": 0.8435,
+        "mcc": 0.6958,
+        "ece_15": 0.0942,
+        "brier": 0.0673,
+        "sensitivity": 0.8436,
+        "specificity": 0.9265
+      },
+      "macrel": {
+        "n": 5567,
+        "roc_auc": 0.9379,
+        "pr_auc": 0.8344,
+        "accuracy": 0.9335,
+        "macro_f1": 0.8633,
+        "mcc": 0.7265,
+        "ece_15": 0.1255,
+        "brier": 0.0706,
+        "sensitivity": 0.7604,
+        "specificity": 0.9623
+      }
+    },
+    "delong_vs_v31_deep": {
+      "v31_deep_vs_v31_cascade": {
+        "auc_a": 0.9437,
+        "auc_b": 0.9423,
+        "delta": 0.0014,
+        "ci95_low": -0.0006,
+        "ci95_high": 0.0034,
+        "z": 1.373,
+        "p_value": 0.16980807344984428
+      },
+      "v31_deep_vs_v31_fast_onnx": {
+        "auc_a": 0.9437,
+        "auc_b": 0.9357,
+        "delta": 0.008,
+        "ci95_low": 0.0042,
+        "ci95_high": 0.0118,
+        "z": 4.153,
+        "p_value": 3.284590277686208e-05
+      },
+      "v31_deep_vs_v30_stacked_ensemble": {
+        "auc_a": 0.9437,
+        "auc_b": 0.9255,
+        "delta": 0.0182,
+        "ci95_low": 0.0127,
+        "ci95_high": 0.0237,
+        "z": 6.496,
+        "p_value": 8.227680015032952e-11
+      },
+      "v31_deep_vs_ai4amp": {
+        "auc_a": 0.9437,
+        "auc_b": 0.9461,
+        "delta": -0.0024,
+        "ci95_low": -0.0119,
+        "ci95_high": 0.0071,
+        "z": -0.499,
+        "p_value": 0.6178025037240218
+      },
+      "v31_deep_vs_macrel": {
+        "auc_a": 0.9437,
+        "auc_b": 0.9379,
+        "delta": 0.0058,
+        "ci95_low": -0.004,
+        "ci95_high": 0.0157,
+        "z": 1.158,
+        "p_value": 0.24666400657785736
+      }
+    }
+  },
+  "grampa_assayed_filtered": {
+    "n": 3656,
+    "n_pos": 3246,
+    "n_neg": 410,
+    "prevalence": 0.8879,
+    "metrics": {
+      "v31_deep_teacher": {
+        "n": 3656,
+        "roc_auc": 0.7283,
+        "pr_auc": 0.9486,
+        "accuracy": 0.8528,
+        "macro_f1": 0.6265,
+        "mcc": 0.2531,
+        "ece_15": 0.0923,
+        "brier": 0.1121,
+        "sensitivity": 0.9187,
+        "specificity": 0.3317
+      },
+      "v31_cascade": {
+        "n": 3656,
+        "roc_auc": 0.7268,
+        "pr_auc": 0.9507,
+        "accuracy": 0.8528,
+        "macro_f1": 0.6265,
+        "mcc": 0.2531,
+        "ece_15": 0.0883,
+        "brier": 0.1117,
+        "sensitivity": 0.9187,
+        "specificity": 0.3317
+      },
+      "v31_fast_onnx": {
+        "n": 3656,
+        "roc_auc": 0.7212,
+        "pr_auc": 0.9503,
+        "accuracy": 0.8378,
+        "macro_f1": 0.6041,
+        "mcc": 0.2084,
+        "ece_15": 0.0958,
+        "brier": 0.1171,
+        "sensitivity": 0.9045,
+        "specificity": 0.3098
+      },
+      "v30_stacked_ensemble": {
+        "n": 3656,
+        "roc_auc": 0.7019,
+        "pr_auc": 0.9435,
+        "accuracy": 0.8687,
+        "macro_f1": 0.597,
+        "mcc": 0.2071,
+        "ece_15": 0.0861,
+        "brier": 0.1081,
+        "sensitivity": 0.9516,
+        "specificity": 0.2122
+      },
+      "ai4amp": {
+        "n": 3656,
+        "roc_auc": 0.7154,
+        "pr_auc": 0.9488,
+        "accuracy": 0.8189,
+        "macro_f1": 0.6093,
+        "mcc": 0.2257,
+        "ece_15": 0.1335,
+        "brier": 0.1403,
+        "sensitivity": 0.8737,
+        "specificity": 0.3854
+      },
+      "macrel": {
+        "n": 3656,
+        "roc_auc": 0.7057,
+        "pr_auc": 0.9371,
+        "accuracy": 0.7765,
+        "macro_f1": 0.6005,
+        "mcc": 0.2373,
+        "ece_15": 0.2362,
+        "brier": 0.168,
+        "sensitivity": 0.8112,
+        "specificity": 0.5024
+      }
+    },
+    "delong_vs_v31_deep": {
+      "v31_deep_vs_v31_cascade": {
+        "auc_a": 0.7283,
+        "auc_b": 0.7268,
+        "delta": 0.0015,
+        "ci95_low": -0.0078,
+        "ci95_high": 0.0108,
+        "z": 0.319,
+        "p_value": 0.749586487244942
+      },
+      "v31_deep_vs_v31_fast_onnx": {
+        "auc_a": 0.7283,
+        "auc_b": 0.7212,
+        "delta": 0.0071,
+        "ci95_low": -0.0037,
+        "ci95_high": 0.018,
+        "z": 1.284,
+        "p_value": 0.1990660913522062
+      },
+      "v31_deep_vs_v30_stacked_ensemble": {
+        "auc_a": 0.7283,
+        "auc_b": 0.7019,
+        "delta": 0.0265,
+        "ci95_low": 0.0191,
+        "ci95_high": 0.0338,
+        "z": 7.045,
+        "p_value": 1.857399681749113e-12
+      },
+      "v31_deep_vs_ai4amp": {
+        "auc_a": 0.7283,
+        "auc_b": 0.7154,
+        "delta": 0.0129,
+        "ci95_low": -0.0077,
+        "ci95_high": 0.0334,
+        "z": 1.228,
+        "p_value": 0.21943305990165418
+      },
+      "v31_deep_vs_macrel": {
+        "auc_a": 0.7283,
+        "auc_b": 0.7057,
+        "delta": 0.0226,
+        "ci95_low": -0.0029,
+        "ci95_high": 0.0482,
+        "z": 1.736,
+        "p_value": 0.08262133952575514
+      }
+    }
+  },
+  "grampa_hard_negative_audit": {
+    "groups": {
+      "active_y1": {
+        "n": 3246,
+        "length": 19.026,
+        "net_charge": 4.27,
+        "kr_pct": 28.358,
+        "de_pct": 1.814,
+        "hydro_pct": 44.752,
+        "gravy": -0.25,
+        "mu_h_alpha": 1.139,
+        "p_v31_deep": 0.881
+      },
+      "inactive_all_y0": {
+        "n": 410,
+        "length": 13.741,
+        "net_charge": 2.405,
+        "kr_pct": 23.136,
+        "de_pct": 4.339,
+        "hydro_pct": 42.932,
+        "gravy": -0.195,
+        "mu_h_alpha": 1.14,
+        "p_v31_deep": 0.67
+      },
+      "inactive_fp_p_ge_0_5": {
+        "n": 274,
+        "length": 14.288,
+        "net_charge": 3.212,
+        "kr_pct": 28.167,
+        "de_pct": 2.463,
+        "hydro_pct": 44.08,
+        "gravy": -0.226,
+        "mu_h_alpha": 1.282,
+        "p_v31_deep": 0.877
+      },
+      "inactive_tn_p_lt_0_5": {
+        "n": 136,
+        "length": 12.64,
+        "net_charge": 0.779,
+        "kr_pct": 13.0,
+        "de_pct": 8.119,
+        "hydro_pct": 40.618,
+        "gravy": -0.132,
+        "mu_h_alpha": 0.854,
+        "p_v31_deep": 0.253
+      }
+    },
+    "cationic_inactive_fraction": 0.6463,
+    "n_cationic_inactives": 265,
+    "n_noncationic_inactives": 145,
+    "fp_rate_by_model": {
+      "p_v31_deep": {
+        "all_inactives_fp_rate": 0.6683,
+        "cationic_inactives_fp_rate": 0.8377,
+        "noncationic_inactives_fp_rate": 0.3586
+      },
+      "p_macrel": {
+        "all_inactives_fp_rate": 0.4976,
+        "cationic_inactives_fp_rate": 0.6642,
+        "noncationic_inactives_fp_rate": 0.1931
+      },
+      "p_ai4amp": {
+        "all_inactives_fp_rate": 0.6146,
+        "cationic_inactives_fp_rate": 0.8264,
+        "noncationic_inactives_fp_rate": 0.2276
+      }
+    }
+  }
+}
