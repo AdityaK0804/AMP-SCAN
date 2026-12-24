@@ -85,7 +85,7 @@ def _get_esm_model(hf_id: str, dev: torch.device, adapter_path: Path | None = No
                     r=int(ckpt.get("lora_r", 8)),
                     lora_alpha=int(ckpt.get("lora_alpha", 16)),
                     lora_dropout=0.0,
-                    target_modules=["query", "key", "value", "dense"],
+                    target_modules=list(ckpt.get("target_modules", ["query", "key", "value", "dense"])),
                     bias="none",
                 )
                 model = get_peft_model(model, lora_cfg)
@@ -198,6 +198,7 @@ class ESM2LoRAClassifier(nn.Module):
         lora_r: int = 8,
         lora_alpha: int = 16,
         lora_dropout: float = 0.1,
+        target_modules: Sequence[str] = ("query", "value"),
         last_k_layers: int = 4,
         n_outputs: int = 1,
         head_dropout: float = 0.2,
@@ -215,7 +216,7 @@ class ESM2LoRAClassifier(nn.Module):
             r=lora_r,
             lora_alpha=lora_alpha,
             lora_dropout=lora_dropout,
-            target_modules=["query", "key", "value", "dense"],
+            target_modules=list(target_modules),
             bias="none",
         )
         self.encoder = get_peft_model(base, lora_cfg)
