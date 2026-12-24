@@ -4,7 +4,7 @@ Explicitly excludes raw sequence `length` and non-canonical `X` channels so tabu
 (LightGBM / CatBoost / RF) learn genuine antimicrobial biochemistry rather than dataset length
 or alphabet shortcuts.
 
-Feature groups (485 features total):
+Feature groups (497 features total):
   1. AAC (20): Canonical amino acid composition frequencies
   2. DPC (400): Canonical dipeptide composition frequencies
   3. Global & Sliding-Window Amphipathicity (7):
@@ -207,7 +207,7 @@ def _region_profile(sub: str) -> tuple[float, float, float]:
 
 
 def featurize_one(seq: str) -> np.ndarray:
-    """Extract 485 length-invariant biophysical features for a canonical AA20 sequence."""
+    """Extract 497 length-invariant biophysical features for a canonical AA20 sequence."""
     s = seq.strip().upper()
     # Filter defensively to canonical AA20 (zero X leak even if called on uncleaned input)
     canon = [c for c in s if c in AA20_INDEX]

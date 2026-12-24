@@ -1,10 +1,11 @@
-import os
+from pathlib import Path
 
-target_file = '/home/sudheesh02/SIH TEST/reports/tools/MASTER_COMPARATIVE_AND_INTEGRATION_REPORT.md'
+ROOT = Path(__file__).resolve().parents[1]
+target_file = str(ROOT / "reports" / "tools" / "MASTER_COMPARATIVE_AND_INTEGRATION_REPORT.md")
 
 content = r"""# MASTER COMPARATIVE & INTEGRATION REPORT: SOTA AMP TOOLS VS. AMPSCAN
 
-**Target Workspace**: `/home/sudheesh02/SIH TEST`  
+**Target Workspace**: `AMP-SCAN`  
 **Inspected Tools**: 10 Downloaded Tool Repositories (`AMPlify`, `macrel`, `Antimicrobial-Peptides`, `AI4AMP_predictor`, `hemopi2`, `HemoPred`, `AmpGram`, `sAMPpred-GAT`, `peptidy`, `esm`) + `AMPscan`  
 **Date**: August 24, 2026  
 **Auditor**: Lead Bioinformatics Scientist & System Architect  
@@ -131,18 +132,18 @@ All sequence-based binary AMP predictors were evaluated on the exact same locked
 
 All individual profiles and evaluation artifacts are permanently recorded on disk:
 
-- 📄 **Master Comparative Synthesis**: [reports/tools/MASTER_COMPARATIVE_AND_INTEGRATION_REPORT.md](file:///home/sudheesh02/SIH%20TEST/reports/tools/MASTER_COMPARATIVE_AND_INTEGRATION_REPORT.md)
-- 📄 **AMPlify Profile**: [reports/tools/01_AMPlify_profile.md](file:///home/sudheesh02/SIH%20TEST/reports/tools/01_AMPlify_profile.md)
-- 📄 **Macrel Profile**: [reports/tools/02_Macrel_profile.md](file:///home/sudheesh02/SIH%20TEST/reports/tools/02_Macrel_profile.md)
-- 📄 **zswitten / Antimicrobial-Peptides Profile**: [reports/tools/03_zswitten_Antimicrobial_Peptides_profile.md](file:///home/sudheesh02/SIH%20TEST/reports/tools/03_zswitten_Antimicrobial_Peptides_profile.md)
-- 📄 **AI4AMP Profile**: [reports/tools/04_AI4AMP_profile.md](file:///home/sudheesh02/SIH%20TEST/reports/tools/04_AI4AMP_profile.md)
-- 📄 **hemopi2 Profile**: [reports/tools/05_hemopi2_profile.md](file:///home/sudheesh02/SIH%20TEST/reports/tools/05_hemopi2_profile.md)
-- 📄 **HemoPred Profile**: [reports/tools/06_HemoPred_profile.md](file:///home/sudheesh02/SIH%20TEST/reports/tools/06_HemoPred_profile.md)
-- 📄 **AmpGram Profile**: [reports/tools/07_AmpGram_profile.md](file:///home/sudheesh02/SIH%20TEST/reports/tools/07_AmpGram_profile.md)
-- 📄 **sAMPpred-GAT Profile**: [reports/tools/08_sAMPpred_GAT_profile.md](file:///home/sudheesh02/SIH%20TEST/reports/tools/08_sAMPpred_GAT_profile.md)
-- 📄 **peptidy Profile**: [reports/tools/09_peptidy_profile.md](file:///home/sudheesh02/SIH%20TEST/reports/tools/09_peptidy_profile.md)
-- 📄 **ESM Profile**: [reports/tools/10_esm_profile.md](file:///home/sudheesh02/SIH%20TEST/reports/tools/10_esm_profile.md)
-- 📄 **AMPscan Self-Audit Deep Dive**: [reports/tools/11_AMPscan_deep_dive.md](file:///home/sudheesh02/SIH%20TEST/reports/tools/11_AMPscan_deep_dive.md)
+- 📄 **Master Comparative Synthesis**: [reports/tools/MASTER_COMPARATIVE_AND_INTEGRATION_REPORT.md](reports/tools/MASTER_COMPARATIVE_AND_INTEGRATION_REPORT.md)
+- 📄 **AMPlify Profile**: [reports/tools/01_AMPlify_profile.md](reports/tools/01_AMPlify_profile.md)
+- 📄 **Macrel Profile**: [reports/tools/02_Macrel_profile.md](reports/tools/02_Macrel_profile.md)
+- 📄 **zswitten / Antimicrobial-Peptides Profile**: [reports/tools/03_zswitten_Antimicrobial_Peptides_profile.md](reports/tools/03_zswitten_Antimicrobial_Peptides_profile.md)
+- 📄 **AI4AMP Profile**: [reports/tools/04_AI4AMP_profile.md](reports/tools/04_AI4AMP_profile.md)
+- 📄 **hemopi2 Profile**: [reports/tools/05_hemopi2_profile.md](reports/tools/05_hemopi2_profile.md)
+- 📄 **HemoPred Profile**: [reports/tools/06_HemoPred_profile.md](reports/tools/06_HemoPred_profile.md)
+- 📄 **AmpGram Profile**: [reports/tools/07_AmpGram_profile.md](reports/tools/07_AmpGram_profile.md)
+- 📄 **sAMPpred-GAT Profile**: [reports/tools/08_sAMPpred_GAT_profile.md](reports/tools/08_sAMPpred_GAT_profile.md)
+- 📄 **peptidy Profile**: [reports/tools/09_peptidy_profile.md](reports/tools/09_peptidy_profile.md)
+- 📄 **ESM Profile**: [reports/tools/10_esm_profile.md](reports/tools/10_esm_profile.md)
+- 📄 **AMPscan Self-Audit Deep Dive**: [reports/tools/11_AMPscan_deep_dive.md](reports/tools/11_AMPscan_deep_dive.md)
 """
 
 with open(target_file, 'w', encoding='utf-8') as f:

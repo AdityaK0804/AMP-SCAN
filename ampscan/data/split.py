@@ -390,7 +390,10 @@ def build_v3_splits(
         # Step 6: Per-split dual debiasing (5-aa length bin + starts_m exact 1:1 balance!)
         # Run a fixed-point loop so E-value shrinkage on smaller balanced DBs can never expose a boundary hit.
         balanced_pruned = Counter()
-        for _round in range(4):
+        max_rounds = 4
+        converged = False
+        balanced_splits: dict[str, pd.DataFrame] = {}
+        for _round in range(max_rounds):
             balanced_splits = {
                 sp: _balance_split_length_and_m(full_splits[sp], seed=seed + idx)
                 for idx, sp in enumerate(("train", "val", "test"))
@@ -417,10 +420,16 @@ def build_v3_splits(
                     round_hits[q_split].update(hits)
                     balanced_pruned[pair_name] += len(hits)
             if not round_hits["val"] and not round_hits["test"]:
+                converged = True
                 break
             for sp in ("val", "test"):
                 if round_hits[sp]:
                     full_splits[sp] = full_splits[sp][~full_splits[sp]["id"].isin(round_hits[sp])].reset_index(drop=True)
+        if not converged:
+            raise RuntimeError(
+                f"Fixed-point balanced boundary pruning failed to converge after {max_rounds} rounds "
+                f"(remaining boundary hits pruned={dict(balanced_pruned)})."
+            )
         if balanced_pruned:
             print(f"[split] Fixed-point balanced boundary pruning: {dict(balanced_pruned)}", flush=True)
 

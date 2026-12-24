@@ -137,6 +137,7 @@ def train_esm2_lora(
         if va_m["roc_auc"] > best_auc:
             best_auc = va_m["roc_auc"]
             torch.save({"model_key": model_key, "lora_r": lora_r, "lora_alpha": lora_alpha, "state_dict": model.state_dict()}, best_path)
+            model.encoder.save_pretrained(out_dir / f"{model_key}_lora_adapter")
 
     ckpt = torch.load(best_path, map_location=device, weights_only=True)
     model.load_state_dict(ckpt["state_dict"])

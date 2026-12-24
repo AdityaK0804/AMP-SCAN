@@ -106,3 +106,46 @@ def test_v3_split_stats_manifest_integrity():
         assert abs(d["auc_minus_length"] - 0.5) < 0.025
         assert abs(d["pos_starts_m_rate"] - d["neg_starts_m_rate"]) < 0.04
         assert abs(d["median_len_pos"] - d["median_len_neg"]) <= 2.0
+
+
+def test_fixed_point_pruning_non_convergence_raises(tmp_path, monkeypatch):
+    """Audit Item 17: if balanced boundary pruning never converges, split builder MUST raise RuntimeError."""
+    import ampscan.data.split as split_mod
+
+    # Minimal synthetic canonical dataframe (enough sequences for 3 splits)
+    rows = []
+    for i in range(60):
+        lbl = i % 2
+        seq = ("K" if lbl else "E") * 15 + chr(65 + (i % 20))
+        rows.append(
+            {
+                "id": f"S_{i}",
+                "seq": seq,
+                "label": lbl,
+                "length": len(seq),
+                "starts_m": 0,
+                "is_mature_negative": int(lbl == 0),
+                "primary_source": "dramp4_general" if lbl else "uniprot_ft_peptide",
+            }
+        )
+    df = pd.DataFrame(rows)
+    in_pq = tmp_path / "canonical_pool_v3.parquet"
+    df.to_parquet(in_pq, index=False)
+
+    # Stub clustering (1 sequence per cluster) and force persistent hits during balanced pruning rounds
+    monkeypatch.setattr(split_mod, "run_mmseqs_connected_clusters", lambda *a, **kw: {r["id"]: r["id"] for r in rows})
+
+    def _fake_search(query_fasta, target_fasta, work_dir, **kw):
+        if "bal_prune_r" in str(work_dir):
+            return {"S_1"}  # persistent hit prevents convergence across all 4 rounds
+        return set()
+
+    monkeypatch.setattr(split_mod, "run_mmseqs_search_hits", _fake_search)
+
+    with pytest.raises(RuntimeError, match="failed to converge"):
+        split_mod.build_v3_splits(
+            processed_dir=tmp_path,
+            splits_dir=tmp_path / "out_splits",
+            isolate_cohort2b_pos=False,
+        )
+

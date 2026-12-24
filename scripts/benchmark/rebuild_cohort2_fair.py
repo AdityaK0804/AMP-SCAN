@@ -29,7 +29,9 @@ VAL_FA = ROOT / "data" / "splits" / "val.fasta"
 TEST_FA = ROOT / "data" / "splits" / "test.fasta"
 DBAASP_FA = ROOT / "DBAASP" / "master_DBAASP.fasta"
 NEG_ALPHA = ROOT / "data" / "processed" / "negatives_alphabet.fasta"
-MMSEQS = Path("/home/sudheesh02/miniforge3/envs/amp-data/bin/mmseqs")
+from ampscan.data.split import find_mmseqs
+
+MMSEQS = Path(find_mmseqs())
 SEED = 42
 MIN_ID = 0.3
 COV = 0.8

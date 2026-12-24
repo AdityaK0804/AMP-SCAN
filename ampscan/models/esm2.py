@@ -43,14 +43,58 @@ def _residue_mask(input_ids: torch.Tensor, attention_mask: torch.Tensor, tokeniz
     return mask
 
 
-_ESM_CACHE: dict[tuple[str, str], tuple[Any, Any]] = {}
+_ESM_CACHE: dict[tuple[str, str, str], tuple[Any, Any]] = {}
 
 
-def _get_esm_model(hf_id: str, dev: torch.device):
-    key = (hf_id, str(dev))
+def _adapter_fingerprint(adapter_path: Path | None) -> str:
+    """Compute a deterministic content hash for a PEFT LoRA adapter directory or checkpoint file."""
+    if adapter_path is None:
+        return "stock"
+    p = Path(adapter_path).resolve()
+    if not p.exists():
+        raise FileNotFoundError(f"ESM-2 LoRA adapter path not found: {p}")
+    h = hashlib.sha1()
+    h.update(str(p).encode("utf-8"))
+    if p.is_dir():
+        for child in sorted(p.rglob("*")):
+            if child.is_file():
+                h.update(child.relative_to(p).as_posix().encode("utf-8"))
+                h.update(child.read_bytes())
+    else:
+        h.update(p.read_bytes())
+    return h.hexdigest()[:16]
+
+
+def _get_esm_model(hf_id: str, dev: torch.device, adapter_path: Path | None = None):
+    adapter_sig = _adapter_fingerprint(adapter_path)
+    key = (hf_id, adapter_sig, str(dev))
     if key not in _ESM_CACHE:
         tokenizer = AutoTokenizer.from_pretrained(hf_id)
         model = AutoModel.from_pretrained(hf_id)
+        if adapter_path is not None:
+            p = Path(adapter_path).resolve()
+            if p.is_dir():
+                from peft import PeftModel
+
+                model = PeftModel.from_pretrained(model, str(p))
+            else:
+                ckpt = torch.load(p, map_location="cpu", weights_only=True)
+                from peft import LoraConfig, get_peft_model
+
+                lora_cfg = LoraConfig(
+                    r=int(ckpt.get("lora_r", 8)),
+                    lora_alpha=int(ckpt.get("lora_alpha", 16)),
+                    lora_dropout=0.0,
+                    target_modules=["query", "key", "value", "dense"],
+                    bias="none",
+                )
+                model = get_peft_model(model, lora_cfg)
+                enc_sd = {
+                    k[len("encoder.") :]: v
+                    for k, v in ckpt["state_dict"].items()
+                    if k.startswith("encoder.")
+                }
+                model.load_state_dict(enc_sd, strict=False)
         model.eval().to(dev)
         _ESM_CACHE[key] = (tokenizer, model)
     return _ESM_CACHE[key]
@@ -65,16 +109,24 @@ def extract_esm2_multilayer_embeddings(
     max_len: int = 104,
     device: str | None = None,
     cache_path: Path | None = None,
+    adapter_path: Path | None = None,
 ) -> np.ndarray:
     """Extract fp32 multi-layer residue-pooled Meta ESM-2 embeddings (`[mean_lastK, max_lastK]`).
 
     Returns float32 array of shape `(len(seqs), 2 * hidden_size)` where:
       - First `H` dims: average of residue-mean-pooled hidden states across the last `K` layers
       - Next `H` dims: average of residue-max-pooled hidden states across the last `K` layers
+
+    When `adapter_path` is provided (either a PEFT adapter directory saved via `save_pretrained`
+    or a checkpoint `.pt` saved by `ampscan-train-esm2-lora`), the LoRA adapter is loaded onto the
+    ESM-2 backbone and its content hash is baked into the cache signature so stock embeddings are
+    never reused for fine-tuned weights.
     """
     hf_id = resolve_esm2_name(model_name)
+    adapter_sig = _adapter_fingerprint(adapter_path)
     seq_list = [s.strip().upper() for s in seqs]
-    sig = hashlib.sha1((hf_id + f"|k={last_k_layers}|" + "\n".join(seq_list)).encode("utf-8")).hexdigest()[:16]
+    prefix = hf_id if adapter_path is None else f"{hf_id}|adapter={adapter_sig}"
+    sig = hashlib.sha1((prefix + f"|k={last_k_layers}|" + "\n".join(seq_list)).encode("utf-8")).hexdigest()[:16]
 
     if cache_path is not None and cache_path.exists():
         npz = np.load(cache_path, allow_pickle=False)
@@ -82,7 +134,7 @@ def extract_esm2_multilayer_embeddings(
             return npz["embeddings"].astype(np.float32)
 
     dev = torch.device(device or ("cuda" if torch.cuda.is_available() else "cpu"))
-    tokenizer, model = _get_esm_model(hf_id, dev)
+    tokenizer, model = _get_esm_model(hf_id, dev, adapter_path=adapter_path)
 
     # Sort by length for minimal padding waste during inference, then restore original order
     order = sorted(range(len(seq_list)), key=lambda i: len(seq_list[i]))

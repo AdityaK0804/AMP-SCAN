@@ -1,21 +1,22 @@
 # AMPscan v3.1 — Distilled ONNX Fast Engine, Adaptive Cascade & Honest Globular Calibration
 
-## 1. End-to-End CPU Throughput (4 vCPUs, Including Feature Extraction)
+## 1. CPU Throughput (AMPscan Measured on 4 vCPUs; Competitor Figures Carried Over from v1.1 Run)
 
-| Engine / Tool | Throughput (seq/s) | Relative Speed vs AMPlify | Relative Speed vs Macrel ONNX |
+| Engine / Tool | Throughput (seq/s) | Relative Speed vs AMPlify (CPU) | Relative Speed vs Macrel ONNX |
 | :--- | ---: | ---: | ---: |
-| **`AMPscan v3.1 Fast (C+OpenMP + Distilled ONNX)`** | **54,942.9** | **3,687×** | **8.32×** |
-| **`AMPscan v3.1 Cascade (Live Meta ESM-2 routed 44.0%)`** | **87.5** | **5.9×** | — |
-| `Macrel ONNX (101-tree RF, 22 features)` | 6,601.7 | 443× | 1.00× |
-| `AMPlify (5× BiLSTM + Attention)` | 14.9 | 1.0× | 0.002× |
+| **`OpenMP C 497-D Feature Kernel (features only)`** | **304,209.4** | — | — |
+| **`AMPscan v3.1 Fast (C+OpenMP + Distilled ONNX)`** | **76,257.0** | **5,118×** | **11.55×** |
+| **`AMPscan v3.1 Cascade (Live Meta ESM-2 routed 42.6%)`** | **116.6** | **7.8×** | — |
+| `Macrel ONNX (101-tree RF, 22 features, v1.1 ref)` | 6,601.7 | 443× | 1.00× |
+| `AMPlify (5× BiLSTM + Attention, CPU-only v1.1 ref)` | 14.9 | 1.0× | 0.002× |
 
-## 2. Clean Canonical Cohort 2b OOD (`N = 20,426`, Zero `X` Shortcut, Default `@0.50` Threshold)
+## 2. Cohort 2b In-House OOD Benchmark (`N = 20426`, prevalence `45.2%`, zero `X`, `@0.50`)
 
 | Model | ROC-AUC | PR-AUC | Acc @ 0.50 | MCC @ 0.50 | ECE-15 | Brier | Sens | Spec |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `ampscan_v31_deep_teacher` | 0.9318 | 0.9400 | 0.8682 | 0.7339 | 0.0566 | 0.0982 | 0.8521 | 0.8815 |
-| `ampscan_v31_cascade` | 0.9304 | 0.9377 | 0.8682 | 0.7339 | 0.0576 | 0.0990 | 0.8522 | 0.8814 |
-| `ampscan_v31_fast_onnx` | 0.9263 | 0.9329 | 0.8575 | 0.7130 | 0.0699 | 0.1067 | 0.8534 | 0.8609 |
+| `ampscan_v31_deep_teacher` | 0.9305 | 0.9388 | 0.8592 | 0.7172 | 0.0719 | 0.1032 | 0.8627 | 0.8564 |
+| `ampscan_v31_cascade` | 0.9295 | 0.9363 | 0.8594 | 0.7175 | 0.0713 | 0.1041 | 0.8630 | 0.8564 |
+| `ampscan_v31_fast_onnx` | 0.9250 | 0.9312 | 0.8469 | 0.6941 | 0.0837 | 0.1122 | 0.8646 | 0.8324 |
 | `ai4amp` | 0.9045 | 0.9121 | 0.8420 | 0.6821 | 0.0546 | 0.1197 | 0.7632 | 0.9071 |
 | `macrel` | 0.8998 | 0.9017 | 0.8222 | 0.6554 | 0.1058 | 0.1393 | 0.6623 | 0.9542 |
 | `amplify` | 0.8991 | 0.9075 | 0.8216 | 0.6421 | 0.0867 | 0.1303 | 0.8277 | 0.8165 |
@@ -24,8 +25,8 @@
 
 ## 3. Untouched Strict v3 Homology Test (`n = 2,170` Intact Mature Peptides)
 
-| Model | ROC-AUC | PR-AUC | Acc @ 0.50 | MCC @ 0.50 | ECE-15 | Brier |
-| :--- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `ampscan_v31_fast_onnx` | 0.8670 | 0.8824 | 0.7645 | 0.5519 | 0.0832 | 0.1570 |
-| `ampscan_v31_cascade` | 0.8793 | 0.8959 | 0.7816 | 0.5814 | 0.0797 | 0.1485 |
-| `ampscan_v31_deep_teacher` | 0.8799 | 0.8955 | 0.7825 | 0.5833 | 0.0814 | 0.1485 |
+| Model | ROC-AUC | PR-AUC | Acc @ 0.50 | MCC @ 0.50 | ECE-15 | Brier | Sens | Spec |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `ampscan_v31_fast_onnx` | 0.8632 | 0.8787 | 0.7636 | 0.5424 | 0.0687 | 0.1566 | 0.6461 | 0.8811 |
+| `ampscan_v31_cascade` | 0.8753 | 0.8920 | 0.7811 | 0.5759 | 0.0723 | 0.1495 | 0.6728 | 0.8894 |
+| `ampscan_v31_deep_teacher` | 0.8741 | 0.8905 | 0.7811 | 0.5759 | 0.0750 | 0.1498 | 0.6728 | 0.8894 |

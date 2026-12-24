@@ -3,7 +3,7 @@
 # Next.js proxies /api/* → FastAPI :8000
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-PY="${PY:-/home/sudheesh02/miniforge3/envs/amp-data/bin}"
+PY="${PY:-.venv/bin}"
 export PATH="$PY:$PATH"
 
 API_PID=""

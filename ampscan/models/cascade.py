@@ -125,8 +125,14 @@ class AMPscanV31Engine:
         if len(seqs) == 0:
             return np.empty(0, dtype=np.float64)
         feats = featurize_many(seqs) if xb is None else xb
+        adapter_raw = self.cfg.get("esm_adapter_path")
+        adapter_path = Path(adapter_raw) if adapter_raw else None
         esm_emb = (
-            extract_esm2_multilayer_embeddings(seqs, model_name=self.cfg["esm_model_key"])
+            extract_esm2_multilayer_embeddings(
+                seqs,
+                model_name=self.cfg["esm_model_key"],
+                adapter_path=adapter_path,
+            )
             if xe is None
             else xe
         )

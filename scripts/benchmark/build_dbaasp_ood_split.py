@@ -26,7 +26,9 @@ VAL_FA = ROOT / "data" / "splits" / "val.fasta"
 DBAASP_FA = ROOT / "DBAASP" / "master_DBAASP.fasta"
 DBAASP_CSV = ROOT / "DBAASP" / "master_DBAASP.csv"
 NEG_POOL = ROOT / "data" / "raw" / "AMPlify_non_AMP_train_imbalanced.fa"
-MMSEQS = Path("/home/sudheesh02/miniforge3/envs/amp-data/bin/mmseqs")
+from ampscan.data.split import find_mmseqs
+
+MMSEQS = Path(find_mmseqs())
 SEED = 42
 MIN_ID = 0.3
 COV = 0.8

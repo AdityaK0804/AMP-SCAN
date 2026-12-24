@@ -576,9 +576,9 @@ def build_master_docx(output_path: Path):
     print(f"Master DOCX successfully generated at: {output_path}")
 
 if __name__ == "__main__":
-    out = Path("/home/sudheesh02/SIH TEST/reports/AMPscan_Master_Project_Document.docx")
+    repo_root = Path(__file__).resolve().parents[1]
+    out = repo_root / "reports" / "AMPscan_Master_Project_Document.docx"
     build_master_docx(out)
-    # Also copy to root for immediate access
     import shutil
-    shutil.copy(out, Path("/home/sudheesh02/SIH TEST/AMPscan_Master_Project_Document.docx"))
+    shutil.copy(out, repo_root / "AMPscan_Master_Project_Document.docx")
     print("Copied to workspace root: AMPscan_Master_Project_Document.docx")

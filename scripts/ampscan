@@ -40,13 +40,9 @@ except ModuleNotFoundError as exc:
     py = sys.executable
     sys.stderr.write(
         f"ampscan: missing package {exc.name!r} in {py}\n"
-        "Do not use system python3. Use the amp-data env:\n"
-        "  source /home/sudheesh02/miniforge3/etc/profile.d/conda.sh\n"
-        "  conda activate amp-data\n"
-        "  ./scripts/install_ampscan_cli.sh\n"
+        "Install AMPscan v3.1 in your active virtualenv and use the portable CLI:\n"
+        "  pip install -e \".[gbdt,api]\"\n"
         "  ampscan predict -s GIGKFLHSAKKFGKAFVGEIMNS\n"
-        "or, without activating:\n"
-        "  /home/sudheesh02/miniforge3/envs/amp-data/bin/python scripts/ampscan predict FILE.fasta\n"
     )
     raise SystemExit(1) from exc
 

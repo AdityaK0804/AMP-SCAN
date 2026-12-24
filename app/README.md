@@ -7,7 +7,7 @@ Offline only. No APIs. No training. Loads locked Phase 2–6 artifacts.
 From the project root (`SIH TEST`):
 
 ```bash
-/home/sudheesh02/miniforge3/envs/amp-data/bin/streamlit run app/streamlit_app.py
+streamlit run app/streamlit_app.py
 ```
 
 Shorter if that env is already on `PATH`:

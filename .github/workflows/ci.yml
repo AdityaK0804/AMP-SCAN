@@ -20,12 +20,13 @@ jobs:
         run: |
           gcc -O3 -fopenmp -shared -fPIC -o ampscan/features/_fast_bio.so ampscan/features/_fast_bio.c -lm
 
-      - name: Install AMPscan v3 dependencies
+      - name: Install AMPscan v3.1 locked dependencies
         run: |
           python -m pip install --upgrade pip
           pip install --extra-index-url https://download.pytorch.org/whl/cpu \
-            -e ".[gbdt,api,dev]" torch transformers peft onnx onnxruntime
+            -r requirements.lock.txt
+          pip install --no-deps -e .
 
-      - name: Run v3 unit, data-integrity, and weight-free API tests
+      - name: Run full v3.1 test suite
         run: |
-          pytest tests/test_v3_data_pipeline.py tests/test_v3_models.py tests/test_v3_api_and_cli.py -v
+          pytest tests/ -v

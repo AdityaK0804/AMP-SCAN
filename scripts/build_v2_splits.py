@@ -28,7 +28,9 @@ SPLITS_V1 = ROOT / "data" / "splits"
 SPLITS_V2 = ROOT / "data" / "splits_v2"
 RAW_DIR = ROOT / "data" / "raw"
 OOD_DIR = SPLITS_V1 / "dbaasp_ood"
-MMSEQS = Path(shutil.which("mmseqs") or "/home/sudheesh02/miniforge3/envs/amp-data/bin/mmseqs")
+from ampscan.data.split import find_mmseqs
+
+MMSEQS = Path(find_mmseqs())
 
 AA20X = set("ACDEFGHIKLMNPQRSTVWXY")
 MAP = str.maketrans({"B": "X", "Z": "X", "U": "X", "O": "X", "J": "X"})

@@ -1,0 +1,145 @@
+{
+  "ampbenchmark_sidorczuk2022": {
+    "source": "BioGenies/NegativeDatasetsArchitectures exemplary_{train,test}_dataset.fa",
+    "filter_stats": {
+      "n_raw_canonical": 6064,
+      "n_removed_exact": 156,
+      "n_removed_mmseqs_30pct_covmode5": 341,
+      "n_removed_total": 497,
+      "n_filtered": 5567,
+      "n_pos_filtered": 793,
+      "n_neg_filtered": 4774,
+      "prevalence_filtered": 0.1424
+    },
+    "zero_shot_homology_filtered": {
+      "v30_stacked_ensemble": {
+        "n": 5567,
+        "roc_auc": 0.9255,
+        "pr_auc": 0.8362,
+        "accuracy": 0.734,
+        "macro_f1": 0.656,
+        "mcc": 0.4396,
+        "ece_15": 0.2942,
+        "brier": 0.1784,
+        "sensitivity": 0.9054,
+        "specificity": 0.7055
+      },
+      "v31_deep_teacher": {
+        "n": 5567,
+        "roc_auc": 0.9437,
+        "pr_auc": 0.8663,
+        "accuracy": 0.8893,
+        "macro_f1": 0.8105,
+        "mcc": 0.6426,
+        "ece_15": 0.1742,
+        "brier": 0.0888,
+        "sensitivity": 0.8575,
+        "specificity": 0.8946
+      },
+      "v31_cascade": {
+        "n": 5567,
+        "roc_auc": 0.9423,
+        "pr_auc": 0.8575,
+        "accuracy": 0.8897,
+        "macro_f1": 0.8111,
+        "mcc": 0.6439,
+        "ece_15": 0.175,
+        "brier": 0.0896,
+        "sensitivity": 0.8588,
+        "specificity": 0.8948
+      },
+      "v31_fast_onnx": {
+        "n": 5567,
+        "roc_auc": 0.9357,
+        "pr_auc": 0.8349,
+        "accuracy": 0.8777,
+        "macro_f1": 0.7957,
+        "mcc": 0.6189,
+        "ece_15": 0.19,
+        "brier": 0.1006,
+        "sensitivity": 0.8575,
+        "specificity": 0.881
+      }
+    },
+    "matched_training_lgbm_497d_full_test": {
+      "n_train": 9759,
+      "n_test": 6064,
+      "prevalence_test": 0.2015,
+      "metrics": {
+        "n": 6064,
+        "roc_auc": 0.9751,
+        "pr_auc": 0.9494,
+        "accuracy": 0.9401,
+        "macro_f1": 0.9112,
+        "mcc": 0.8249,
+        "ece_15": 0.0569,
+        "brier": 0.0461,
+        "sensitivity": 0.9157,
+        "specificity": 0.9463
+      }
+    }
+  },
+  "grampa_assayed_active_vs_inactive": {
+    "definition": "Active: min_log10_MIC <= 1.5 (<=31.6 uM); Assayed-Inactive: min_log10_MIC > 2.0 (>100 uM)",
+    "filter_stats": {
+      "n_raw_canonical": 5816,
+      "n_removed_exact": 917,
+      "n_removed_mmseqs_30pct_covmode5": 1243,
+      "n_removed_total": 2160,
+      "n_filtered": 3656,
+      "n_pos_filtered": 3246,
+      "n_neg_filtered": 410,
+      "prevalence_filtered": 0.8879
+    },
+    "zero_shot_homology_filtered": {
+      "v30_stacked_ensemble": {
+        "n": 3656,
+        "roc_auc": 0.7019,
+        "pr_auc": 0.9435,
+        "accuracy": 0.8687,
+        "macro_f1": 0.597,
+        "mcc": 0.2071,
+        "ece_15": 0.0861,
+        "brier": 0.1081,
+        "sensitivity": 0.9516,
+        "specificity": 0.2122
+      },
+      "v31_deep_teacher": {
+        "n": 3656,
+        "roc_auc": 0.7283,
+        "pr_auc": 0.9486,
+        "accuracy": 0.8528,
+        "macro_f1": 0.6265,
+        "mcc": 0.2531,
+        "ece_15": 0.0923,
+        "brier": 0.1121,
+        "sensitivity": 0.9187,
+        "specificity": 0.3317
+      },
+      "v31_cascade": {
+        "n": 3656,
+        "roc_auc": 0.7268,
+        "pr_auc": 0.9507,
+        "accuracy": 0.8528,
+        "macro_f1": 0.6265,
+        "mcc": 0.2531,
+        "ece_15": 0.0883,
+        "brier": 0.1117,
+        "sensitivity": 0.9187,
+        "specificity": 0.3317
+      },
+      "v31_fast_onnx": {
+        "n": 3656,
+        "roc_auc": 0.7212,
+        "pr_auc": 0.9503,
+        "accuracy": 0.8378,
+        "macro_f1": 0.6041,
+        "mcc": 0.2084,
+        "ece_15": 0.0958,
+        "brier": 0.1171,
+        "sensitivity": 0.9045,
+        "specificity": 0.3098
+      }
+    }
+  }
+}

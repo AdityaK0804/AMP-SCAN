@@ -22,6 +22,7 @@ Upgrades v3.0 to v3.1 with zero OOD leakage:
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import random
 import time
@@ -48,8 +49,12 @@ from ampscan.models.calibration import (
     LogitAffineCalibrator,
     SplitConformalClassifier,
     binary_metrics,
+    cluster_bootstrap_auc_diff,
+    cohort2b_parent_cluster_id,
+    collect_environment_versions,
     delong_roc_test,
     prob_to_logit,
+    split_val_fit_and_cal,
 )
 from ampscan.models.cascade import AMPscanV31Engine
 from ampscan.models.cnn import MultiScaleMaskedCNN, encode_sequences
@@ -204,6 +209,7 @@ def export_lgbm_student_to_onnx(student_reg: lgb.LGBMRegressor, out_onnx: Path) 
 
 def run_v31_pipeline(
     esm_model: str = "esm2_35m",
+    esm_adapter: Path | None = None,
     cnn_epochs: int = 12,
     globular_ratio: float = 0.65,
     splits_dir: Path = SPLITS_V3_DIR,
@@ -243,45 +249,64 @@ def run_v31_pipeline(
 
     tr_df = pd.concat([tr_base, tr_glob], ignore_index=True)
     va_df = pd.concat([va_base, va_glob], ignore_index=True)
-    print(
-        f"[v3.1] Honest globular-diverse splits: train={len(tr_df)} (pos={(tr_df['label']==1).sum()}, "
-        f"mature_neg={(tr_base['label']==0).sum()}, globular_neg={len(tr_glob)}), "
-        f"val={len(va_df)} (+{len(va_glob)} globular), untouched v3_test={len(te_df)}",
-        flush=True,
-    )
 
     y_tr = tr_df["label"].to_numpy(dtype=np.int64)
     y_va = va_df["label"].to_numpy(dtype=np.int64)
-    y_va_base = va_base["label"].to_numpy(dtype=np.int64)
     y_te = te_df["label"].to_numpy(dtype=np.int64)
     groups_tr = tr_df["cluster_rep"].to_numpy()
 
-    # 2. Extract fast C 497-D biophysical features + Meta ESM-2 35M embeddings (reusing disk cache!)
+    # Split va_df cluster-disjointly into:
+    #   val_fit: early stopping, head selection, blender & scalar calibrators
+    #   val_cal: 100% untouched by model/blender/calibrator fitting -> Split Conformal q_hat
+    val_fit_idx, val_cal_idx = split_val_fit_and_cal(y_va, va_df["cluster_rep"].to_numpy(), seed=seed)
+    va_fit_df = va_df.iloc[val_fit_idx].reset_index(drop=True)
+    va_cal_df = va_df.iloc[val_cal_idx].reset_index(drop=True)
+    y_va_fit = y_va[val_fit_idx]
+    y_va_cal = y_va[val_cal_idx]
+
+    print(
+        f"[v3.1] Honest globular-diverse splits: train={len(tr_df)} (pos={(tr_df['label']==1).sum()}, "
+        f"mature_neg={(tr_base['label']==0).sum()}, globular_neg={len(tr_glob)}), "
+        f"val_fit={len(va_fit_df)}, val_cal={len(va_cal_df)} (0 cluster overlap), untouched v3_test={len(te_df)}",
+        flush=True,
+    )
+
+    # 2. Extract fast C 497-D biophysical features + Meta ESM-2 embeddings (reusing disk cache!)
     xb_tr = featurize_many(tr_df["seq"].tolist())
     xb_va = featurize_many(va_df["seq"].tolist())
     xb_te = featurize_many(te_df["seq"].tolist())
 
-    xe_tr_base = extract_esm2_multilayer_embeddings(tr_base["seq"].tolist(), model_name=esm_model, cache_path=cache_dir / f"v3_train_{esm_model}.npz")
-    xe_tr_glob = extract_esm2_multilayer_embeddings(tr_glob["seq"].tolist(), model_name=esm_model, cache_path=cache_dir / f"v31_train_glob_{esm_model}.npz")
+    xe_tr_base = extract_esm2_multilayer_embeddings(
+        tr_base["seq"].tolist(), model_name=esm_model, cache_path=cache_dir / f"v3_train_{esm_model}.npz", adapter_path=esm_adapter
+    )
+    xe_tr_glob = extract_esm2_multilayer_embeddings(
+        tr_glob["seq"].tolist(), model_name=esm_model, cache_path=cache_dir / f"v31_train_glob_{esm_model}.npz", adapter_path=esm_adapter
+    )
     xe_tr = np.vstack([xe_tr_base, xe_tr_glob])
 
-    xe_va_base = extract_esm2_multilayer_embeddings(va_base["seq"].tolist(), model_name=esm_model, cache_path=cache_dir / f"v3_val_{esm_model}.npz")
-    xe_va_glob = extract_esm2_multilayer_embeddings(va_glob["seq"].tolist(), model_name=esm_model, cache_path=cache_dir / f"v31_val_glob_{esm_model}.npz")
+    xe_va_base = extract_esm2_multilayer_embeddings(
+        va_base["seq"].tolist(), model_name=esm_model, cache_path=cache_dir / f"v3_val_{esm_model}.npz", adapter_path=esm_adapter
+    )
+    xe_va_glob = extract_esm2_multilayer_embeddings(
+        va_glob["seq"].tolist(), model_name=esm_model, cache_path=cache_dir / f"v31_val_glob_{esm_model}.npz", adapter_path=esm_adapter
+    )
     xe_va = np.vstack([xe_va_base, xe_va_glob])
 
-    xe_te = extract_esm2_multilayer_embeddings(te_df["seq"].tolist(), model_name=esm_model, cache_path=cache_dir / f"v3_test_{esm_model}.npz")
+    xe_te = extract_esm2_multilayer_embeddings(
+        te_df["seq"].tolist(), model_name=esm_model, cache_path=cache_dir / f"v3_test_{esm_model}.npz", adapter_path=esm_adapter
+    )
 
     xf_tr = np.hstack([xb_tr, xe_tr])
     xf_va = np.hstack([xb_va, xe_va])
     xf_te = np.hstack([xb_te, xe_te])
 
-    # 3. 3-Fold Homology-Cluster-Grouped OOF CV for Teacher Stacker (fast & zero-leakage)
-    print("[v3.1] Training 3-fold cluster-OOF Teacher Stacker (LGBM + Meta ESM-2 35M + Fused + MaskedCNN)...", flush=True)
+    # 3. 3-Fold Homology-Cluster-Grouped OOF CV for Teacher Stacker (seeded & zero-leakage)
+    print("[v3.1] Training 3-fold cluster-OOF Teacher Stacker (LGBM + Meta ESM-2 + Fused + MaskedCNN)...", flush=True)
     from sklearn.neural_network import MLPClassifier
     from sklearn.pipeline import Pipeline
     from sklearn.preprocessing import StandardScaler
 
-    sgkf = StratifiedGroupKFold(n_splits=3)
+    sgkf = StratifiedGroupKFold(n_splits=3, shuffle=True, random_state=seed)
     oof_lgb = np.zeros(len(tr_df), dtype=np.float64)
     oof_esm = np.zeros(len(tr_df), dtype=np.float64)
     oof_fus = np.zeros(len(tr_df), dtype=np.float64)
@@ -299,10 +324,11 @@ def run_v31_pipeline(
         oof_fus[f_va] = m_f.predict_proba(xf_tr[f_va])[:, 1]
         print(f"  [oof] fold {fold + 1}/3 done", flush=True)
 
-    lgbm_model = _train_lgbm_classifier(xb_tr, y_tr, xb_va, y_va, seed=seed)
-    esm_head, esm_info = _train_esm2_head(xe_tr, y_tr, xe_va, y_va, seed=seed)
-    fused_lgbm = _train_lgbm_classifier(xf_tr, y_tr, xf_va, y_va, seed=seed)
-    cnn_model = _train_multiscale_cnn(tr_df["seq"].tolist(), y_tr, va_df["seq"].tolist(), y_va, epochs=cnn_epochs, seed=seed)
+    # Fit full base models with early stopping STRICTLY on val_fit
+    lgbm_model = _train_lgbm_classifier(xb_tr, y_tr, xb_va[val_fit_idx], y_va_fit, seed=seed)
+    esm_head, esm_info = _train_esm2_head(xe_tr, y_tr, xe_va[val_fit_idx], y_va_fit, seed=seed)
+    fused_lgbm = _train_lgbm_classifier(xf_tr, y_tr, xf_va[val_fit_idx], y_va_fit, seed=seed)
+    cnn_model = _train_multiscale_cnn(tr_df["seq"].tolist(), y_tr, va_fit_df["seq"].tolist(), y_va_fit, epochs=cnn_epochs, seed=seed)
 
     # Export CNN to ONNX fp32 + INT8
     cnn_onnx_info = export_cnn_to_onnx(
@@ -310,7 +336,7 @@ def run_v31_pipeline(
     )
     print(f"[v3.1] Exported MultiScaleMaskedCNN ONNX: {cnn_onnx_info}", flush=True)
 
-    # Fit OOF meta-learner & val blender + LogitAffineCalibrator
+    # Fit OOF meta-learner & val_fit blender + val_fit calibrator (keeping val_cal 100% untouched!)
     z_oof3 = np.column_stack([prob_to_logit(oof_lgb), prob_to_logit(oof_esm), prob_to_logit(oof_fus)])
     meta_lr = LogisticRegression(C=0.5, solver="lbfgs", random_state=seed)
     meta_lr.fit(z_oof3, y_tr)
@@ -327,25 +353,23 @@ def run_v31_pipeline(
     z_te_blend, _ = _teacher_raw_probs(xb_te, xe_te, xf_te, te_df["seq"].tolist())
 
     final_blender = LogisticRegression(C=1.0, solver="lbfgs", random_state=seed)
-    final_blender.fit(z_va_blend, y_va)
-    p_va_teacher_raw = final_blender.predict_proba(z_va_blend)[:, 1]
-    teacher_cal = LogitAffineCalibrator().fit_probs(p_va_teacher_raw, y_va)
-    p_va_teacher = teacher_cal.predict_proba(p_va_teacher_raw)
-    p_te_teacher = teacher_cal.predict_proba(final_blender.predict_proba(z_te_blend)[:, 1])
+    final_blender.fit(z_va_blend[val_fit_idx], y_va_fit)
+    p_va_fit_teacher_raw = final_blender.predict_proba(z_va_blend[val_fit_idx])[:, 1]
+    teacher_cal = LogitAffineCalibrator().fit_probs(p_va_fit_teacher_raw, y_va_fit)
+    p_va_fit_teacher = teacher_cal.predict_proba(p_va_fit_teacher_raw)
+    p_va_cal_teacher = teacher_cal.predict_proba(final_blender.predict_proba(z_va_blend[val_cal_idx])[:, 1])
 
     # 4. TEACHER -> STUDENT KNOWLEDGE DISTILLATION (AMPscan-Fast ONNX!)
-    # Distill Teacher's soft logits on BOTH labeled v3.1_train AND extra unlabeled train_full_unbalanced sequences!
     print("[v3.1] Running Teacher -> Student Knowledge Distillation into fast ONNX LightGBM...", flush=True)
     extra_tr = tr_full[~tr_full["seq"].isin(set(tr_df["seq"]))].reset_index(drop=True)
     distill_df = pd.concat([tr_df[["seq", "label"]], extra_tr[["seq", "label"]]], ignore_index=True)
     xb_dist = featurize_many(distill_df["seq"].tolist())
     xe_extra = extract_esm2_multilayer_embeddings(
-        extra_tr["seq"].tolist(), model_name=esm_model, cache_path=cache_dir / f"v31_extra_distill_{esm_model}.npz"
+        extra_tr["seq"].tolist(), model_name=esm_model, cache_path=cache_dir / f"v31_extra_distill_{esm_model}.npz", adapter_path=esm_adapter
     )
     xe_dist = np.vstack([xe_tr, xe_extra])
     xf_dist = np.hstack([xb_dist, xe_dist])
 
-    # Soft teacher targets (out-of-fold on labeled tr_df to prevent overfitting, full teacher on unlabeled extra_tr!)
     cnn_dist_logits = _predict_cnn_seqs(cnn_model, distill_df["seq"].tolist())
     p3_extra = meta_lr.predict_proba(
         np.column_stack(
@@ -360,7 +384,6 @@ def run_v31_pipeline(
     p3_all = np.concatenate([p3_tr_oof, p3_extra])
     z_dist_blend = np.column_stack([prob_to_logit(p3_all), cnn_dist_logits])
     teacher_dist_probs = teacher_cal.predict_proba(final_blender.predict_proba(z_dist_blend)[:, 1])
-    # Blend 0.75 soft teacher logits + 0.25 hard ground-truth label smoothing for rock-solid distillation
     y_hard = distill_df["label"].to_numpy(dtype=np.float64)
     soft_target_p = 0.75 * teacher_dist_probs + 0.25 * np.where(y_hard == 1.0, 0.98, 0.02)
     soft_target_logits = prob_to_logit(soft_target_p, eps=1e-4)
@@ -379,21 +402,33 @@ def run_v31_pipeline(
         n_jobs=4,
         verbose=-1,
     )
-    z_va_teacher_target = prob_to_logit(p_va_teacher, eps=1e-4)
+    z_va_fit_teacher_target = prob_to_logit(p_va_fit_teacher, eps=1e-4)
     student_reg.fit(
         xb_dist,
         soft_target_logits,
-        eval_set=[(xb_va, z_va_teacher_target)],
+        eval_set=[(xb_va[val_fit_idx], z_va_fit_teacher_target)],
         callbacks=[lgb.early_stopping(45, verbose=False)],
     )
-    student_cal = LogitAffineCalibrator().fit_logits(student_reg.predict(xb_va), y_va)
+    student_cal = LogitAffineCalibrator().fit_logits(student_reg.predict(xb_va[val_fit_idx]), y_va_fit)
     student_onnx_info = export_lgbm_student_to_onnx(student_reg, models_dir / "ampscan_fast_student.onnx")
     print(f"[v3.1] Exported Distilled Student ONNX ({len(distill_df)} distill seqs): {student_onnx_info}", flush=True)
 
-    # Fit Split Conformal UQ for both Student and Teacher on v3.1_val
-    p_va_student = student_cal.predict_proba_from_logits(student_reg.predict(xb_va))
-    student_conf = SplitConformalClassifier(alpha=0.10).fit(p_va_student, y_va)
-    teacher_conf = SplitConformalClassifier(alpha=0.10).fit(p_va_teacher, y_va)
+    # Fit Split Conformal UQ STRICTLY on untouched cluster-disjoint val_cal!
+    p_va_cal_student = student_cal.predict_proba_from_logits(student_reg.predict(xb_va[val_cal_idx]))
+    student_conf = SplitConformalClassifier(alpha=0.10).fit(p_va_cal_student, y_va_cal)
+    teacher_conf = SplitConformalClassifier(alpha=0.10).fit(p_va_cal_teacher, y_va_cal)
+
+    fit_ids = va_fit_df["id"].tolist()
+    cal_ids = va_cal_df["id"].tolist()
+    cal_split_meta = {
+        "method": "cluster_disjoint_val_fit_vs_val_cal",
+        "val_fit_n": int(len(fit_ids)),
+        "val_cal_n": int(len(cal_ids)),
+        "overlap_ids": int(len(set(fit_ids) & set(cal_ids))),
+        "overlap_clusters": int(len(set(va_fit_df["cluster_rep"]) & set(va_cal_df["cluster_rep"]))),
+        "val_fit_ids_sha1": hashlib.sha1("\n".join(sorted(fit_ids)).encode()).hexdigest()[:16],
+        "val_cal_ids_sha1": hashlib.sha1("\n".join(sorted(cal_ids)).encode()).hexdigest()[:16],
+    }
 
     # Persist Teacher Bundle + Engine Config
     joblib.dump(
@@ -414,9 +449,11 @@ def run_v31_pipeline(
         "version": "v3.1",
         "esm_model_key": esm_model,
         "esm_hf_id": resolve_esm2_name(esm_model),
+        "esm_adapter_path": str(esm_adapter) if esm_adapter is not None else None,
         "esm_head_info": esm_info,
         "globular_ratio": globular_ratio,
         "n_distill_seqs": int(len(distill_df)),
+        "calibration_split": cal_split_meta,
         "student_calibrator": student_cal.to_dict(),
         "teacher_calibrator": teacher_cal.to_dict(),
         "student_conformal": {"alpha": student_conf.alpha, "q_hat": student_conf.q_hat},
@@ -436,14 +473,36 @@ def run_v31_pipeline(
     casc_te = engine.predict_cascade(te_seqs, xb=xb_te, xe_full=xe_te)
     p_te_deep = engine.predict_deep(te_seqs, xb=xb_te, xe=xe_te)
 
+    # Export per-sequence v3_test score CSV (for independent verification!)
+    bdir = ROOT / "reports" / "benchmarks"
+    bdir.mkdir(parents=True, exist_ok=True)
+    pd.DataFrame(
+        {
+            "id": te_df["id"].tolist(),
+            "y": y_te,
+            "p_v31_fast": np.round(p_te_fast, 6),
+            "p_v31_cascade": np.round(casc_te["probs"], 6),
+            "p_v31_deep": np.round(p_te_deep, 6),
+        }
+    ).to_csv(bdir / "v3_test_v31_scores.csv", index=False)
+
     v3_test_res = {
         "ampscan_v31_fast_onnx": binary_metrics(y_te, p_te_fast),
         "ampscan_v31_cascade": binary_metrics(y_te, casc_te["probs"]) | {"routed_fraction": round(casc_te["routed_fraction"], 4)},
         "ampscan_v31_deep_teacher": binary_metrics(y_te, p_te_deep),
     }
+    conformal_v3_test = {
+        "ampscan_v31_fast_onnx": student_conf.evaluate(p_te_fast, y_te),
+        "ampscan_v31_cascade": teacher_conf.evaluate(casc_te["probs"], y_te),
+        "ampscan_v31_deep_teacher": teacher_conf.evaluate(p_te_deep, y_te),
+    }
+    v3_test_boot = {
+        "v31_deep_vs_v31_fast": cluster_bootstrap_auc_diff(
+            y_te, p_te_deep, p_te_fast, te_df["cluster_rep"].to_numpy(), n_boot=1000, seed=seed
+        )
+    }
 
     # Benchmark on untouched Clean Canonical Cohort 2b OOD (N=20,426, NO X)
-    bdir = ROOT / "reports" / "benchmarks"
     c2b_idx = pd.read_csv(COHORT2B_INDEX).set_index("id")
     ext = {
         "v1.1_rf_425d": pd.read_csv(bdir / "cohort_2b_ampscan_scores.csv").set_index("id")["p_ampscan_rf"].dropna(),
@@ -457,9 +516,18 @@ def run_v31_pipeline(
     )
     c2b_seqs = c2b_idx.loc[common_ids, "seq"].astype(str).str.strip().str.upper().tolist()
     c2b_y = c2b_idx.loc[common_ids, "y"].to_numpy(dtype=np.int64)
-    xe_c2b = extract_esm2_multilayer_embeddings(c2b_seqs, model_name=esm_model, cache_path=cache_dir / f"cohort2b_common_{esm_model}.npz")
+    c2b_parent_clusters = [cohort2b_parent_cluster_id(i) for i in common_ids]
+    xe_c2b = extract_esm2_multilayer_embeddings(
+        c2b_seqs, model_name=esm_model, cache_path=cache_dir / f"cohort2b_common_{esm_model}.npz", adapter_path=esm_adapter
+    )
 
-    # REAL End-to-End CPU Wall-Clock Speed Measurement (including feature extraction + ONNX!)
+    # REAL End-to-End CPU Wall-Clock Speed Measurements (C kernel alone + Fast ONNX end-to-end + Live Cascade)
+    _ = featurize_many(c2b_seqs[:256])  # warmup
+    t0 = time.perf_counter()
+    _ = featurize_many(c2b_seqs)
+    t_ckernel = time.perf_counter() - t0
+    ckernel_seq_s = len(c2b_seqs) / t_ckernel
+
     _ = engine.predict_fast(c2b_seqs[:256])  # warmup
     t0 = time.perf_counter()
     p_c2b_fast, xb_c2b = engine.predict_fast(c2b_seqs)
@@ -476,6 +544,16 @@ def run_v31_pipeline(
     # Full Cohort 2b Cascade & Deep accuracy metrics
     casc_c2b = engine.predict_cascade(c2b_seqs, xb=xb_c2b, xe_full=xe_c2b)
     p_c2b_deep = engine.predict_deep(c2b_seqs, xb=xb_c2b, xe=xe_c2b)
+
+    # Export per-sequence Cohort 2b v3.1 score CSV (enables independent verification!)
+    pd.DataFrame(
+        {
+            "id": common_ids,
+            "p_v31_fast": np.round(p_c2b_fast, 6),
+            "p_v31_cascade": np.round(casc_c2b["probs"], 6),
+            "p_v31_deep": np.round(p_c2b_deep, 6),
+        }
+    ).to_csv(bdir / "cohort_2b_v31_scores.csv", index=False)
 
     c2b_preds = {
         "ampscan_v31_deep_teacher": p_c2b_deep,
@@ -494,6 +572,22 @@ def run_v31_pipeline(
     } | {
         f"v31_fast_vs_{other}": delong_roc_test(c2b_y, p_c2b_fast, c2b_preds[other])
         for other in ("ai4amp", "macrel", "amplify", "v1.1_rf_425d")
+    }
+    c2b_boot = {
+        f"v31_deep_vs_{other}": cluster_bootstrap_auc_diff(
+            c2b_y, p_c2b_deep, c2b_preds[other], c2b_parent_clusters, n_boot=1000, seed=seed
+        )
+        for other in ("ai4amp", "macrel", "amplify", "v1.1_rf_425d")
+    } | {
+        f"v31_fast_vs_{other}": cluster_bootstrap_auc_diff(
+            c2b_y, p_c2b_fast, c2b_preds[other], c2b_parent_clusters, n_boot=1000, seed=seed
+        )
+        for other in ("ai4amp", "macrel", "amplify", "v1.1_rf_425d")
+    }
+    conformal_c2b = {
+        "ampscan_v31_fast_onnx": student_conf.evaluate(p_c2b_fast, c2b_y),
+        "ampscan_v31_cascade": teacher_conf.evaluate(casc_c2b["probs"], c2b_y),
+        "ampscan_v31_deep_teacher": teacher_conf.evaluate(p_c2b_deep, c2b_y),
     }
     c2b_by_len = _length_stratified_table(
         c2b_seqs,
@@ -518,8 +612,11 @@ def run_v31_pipeline(
     cnn_int8_sps = len(sample_2k) / (time.perf_counter() - t0)
 
     report = {
+        "versions": collect_environment_versions(),
         "engine_config": engine_cfg,
         "throughput_cpu_4core": {
+            "c_kernel_497d_seq_per_s": round(ckernel_seq_s, 1),
+            "c_kernel_497d_total_sec_20426": round(t_ckernel, 3),
             "ampscan_v31_fast_onnx_seq_per_s": round(fast_seq_s, 1),
             "ampscan_v31_fast_total_sec_20426": round(t_fast, 3),
             "ampscan_v31_cascade_live_seq_per_s": round(casc_seq_s, 1),
@@ -531,10 +628,17 @@ def run_v31_pipeline(
             "reference_amplify_cpu_seq_per_s": 14.9,
         },
         "v3_test_untouched": v3_test_res,
+        "v3_test_conformal": conformal_v3_test,
+        "v3_test_cluster_bootstrap": v3_test_boot,
         "cohort_2b_clean_ood": {
             "n": len(common_ids),
+            "n_pos": int((c2b_y == 1).sum()),
+            "n_neg": int((c2b_y == 0).sum()),
+            "prevalence": round(float(c2b_y.mean()), 4),
             "metrics": c2b_metrics,
             "delong_exact": c2b_delong,
+            "cluster_bootstrap_parent": c2b_boot,
+            "conformal": conformal_c2b,
             "length_stratified": c2b_by_len,
         },
     }
@@ -546,24 +650,26 @@ def run_v31_pipeline(
 
 def _write_v31_md(rep: dict[str, Any], path: Path) -> None:
     tp = rep["throughput_cpu_4core"]
+    c2b = rep["cohort_2b_clean_ood"]
     lines = [
         "# AMPscan v3.1 — Distilled ONNX Fast Engine, Adaptive Cascade & Honest Globular Calibration",
         "",
-        "## 1. End-to-End CPU Throughput (4 vCPUs, Including Feature Extraction)",
+        "## 1. CPU Throughput (AMPscan Measured on 4 vCPUs; Competitor Figures Carried Over from v1.1 Run)",
         "",
-        "| Engine / Tool | Throughput (seq/s) | Relative Speed vs AMPlify | Relative Speed vs Macrel ONNX |",
+        "| Engine / Tool | Throughput (seq/s) | Relative Speed vs AMPlify (CPU) | Relative Speed vs Macrel ONNX |",
         "| :--- | ---: | ---: | ---: |",
+        f"| **`OpenMP C 497-D Feature Kernel (features only)`** | **{tp['c_kernel_497d_seq_per_s']:,.1f}** | — | — |",
         f"| **`AMPscan v3.1 Fast (C+OpenMP + Distilled ONNX)`** | **{tp['ampscan_v31_fast_onnx_seq_per_s']:,.1f}** | **{tp['ampscan_v31_fast_onnx_seq_per_s']/14.9:,.0f}×** | **{tp['ampscan_v31_fast_onnx_seq_per_s']/6601.7:.2f}×** |",
         f"| **`AMPscan v3.1 Cascade (Live Meta ESM-2 routed {tp['ampscan_v31_cascade_routed_frac_2k']*100:.1f}%)`** | **{tp['ampscan_v31_cascade_live_seq_per_s']:,.1f}** | **{tp['ampscan_v31_cascade_live_seq_per_s']/14.9:.1f}×** | — |",
-        "| `Macrel ONNX (101-tree RF, 22 features)` | 6,601.7 | 443× | 1.00× |",
-        "| `AMPlify (5× BiLSTM + Attention)` | 14.9 | 1.0× | 0.002× |",
+        "| `Macrel ONNX (101-tree RF, 22 features, v1.1 ref)` | 6,601.7 | 443× | 1.00× |",
+        "| `AMPlify (5× BiLSTM + Attention, CPU-only v1.1 ref)` | 14.9 | 1.0× | 0.002× |",
         "",
-        "## 2. Clean Canonical Cohort 2b OOD (`N = 20,426`, Zero `X` Shortcut, Default `@0.50` Threshold)",
+        f"## 2. Cohort 2b In-House OOD Benchmark (`N = {c2b['n']}`, prevalence `{c2b['prevalence']*100:.1f}%`, zero `X`, `@0.50`)",
         "",
         "| Model | ROC-AUC | PR-AUC | Acc @ 0.50 | MCC @ 0.50 | ECE-15 | Brier | Sens | Spec |",
         "| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
     ]
-    for name, m in rep["cohort_2b_clean_ood"]["metrics"].items():
+    for name, m in c2b["metrics"].items():
         lines.append(
             f"| `{name}` | {m['roc_auc']:.4f} | {m['pr_auc']:.4f} | {m['accuracy']:.4f} | "
             f"{m['mcc']:.4f} | {m['ece_15']:.4f} | {m['brier']:.4f} | {m['sensitivity']:.4f} | {m['specificity']:.4f} |"
@@ -574,14 +680,14 @@ def _write_v31_md(rep: dict[str, Any], path: Path) -> None:
             "",
             "## 3. Untouched Strict v3 Homology Test (`n = 2,170` Intact Mature Peptides)",
             "",
-            "| Model | ROC-AUC | PR-AUC | Acc @ 0.50 | MCC @ 0.50 | ECE-15 | Brier |",
-            "| :--- | ---: | ---: | ---: | ---: | ---: | ---: |",
+            "| Model | ROC-AUC | PR-AUC | Acc @ 0.50 | MCC @ 0.50 | ECE-15 | Brier | Sens | Spec |",
+            "| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
         ]
     )
     for name, m in rep["v3_test_untouched"].items():
         lines.append(
             f"| `{name}` | {m['roc_auc']:.4f} | {m['pr_auc']:.4f} | {m['accuracy']:.4f} | "
-            f"{m['mcc']:.4f} | {m['ece_15']:.4f} | {m['brier']:.4f} |"
+            f"{m['mcc']:.4f} | {m['ece_15']:.4f} | {m['brier']:.4f} | {m['sensitivity']:.4f} | {m['specificity']:.4f} |"
         )
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
@@ -589,12 +695,14 @@ def _write_v31_md(rep: dict[str, Any], path: Path) -> None:
 def main() -> None:
     ap = argparse.ArgumentParser(description="Train AMPscan v3.1 teacher, distilled ONNX student & cascade engine.")
     ap.add_argument("--esm-model", default="esm2_35m", choices=["esm2_8m", "esm2_35m", "esm2_150m", "esm2_650m"])
+    ap.add_argument("--esm-adapter", type=Path, default=None, help="Optional PEFT LoRA adapter dir or .pt checkpoint.")
     ap.add_argument("--cnn-epochs", type=int, default=12)
     ap.add_argument("--globular-ratio", type=float, default=0.65)
     ap.add_argument("--seed", type=int, default=DEFAULT_SEED)
     args = ap.parse_args()
     run_v31_pipeline(
         esm_model=args.esm_model,
+        esm_adapter=args.esm_adapter,
         cnn_epochs=args.cnn_epochs,
         globular_ratio=args.globular_ratio,
         seed=args.seed,
