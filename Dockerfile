@@ -36,6 +36,8 @@ ENV HOME=/home/user \
     # cannot run.
     AMPSCAN_DEFAULT_MODE=fast \
     AMPSCAN_WEIGHTS_PROFILE=fast \
+    # Read by both the weight fetcher and the service, so they agree on one path.
+    AMPSCAN_MODELS_DIR=/home/user/app/models \
     PORT=7860
 
 USER user

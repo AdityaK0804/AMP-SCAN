@@ -75,7 +75,14 @@ def test_health_and_metrics_endpoints_always_work():
     assert r_h.status_code == 200
     h = r_h.json()
     assert h["version"] == "3.1.0"
-    assert set(h["supported_modes"]) == {"fast", "cascade", "deep"}
+    # `supported_modes` reports what this deployment can actually serve, not what the
+    # codebase knows how to do: Stage 2 needs torch, transformers and the teacher
+    # artifacts, and a fast-mode-only deployment has none of them. `fast` is always
+    # offered, and the three capability flags say why anything else is missing.
+    assert "fast" in h["supported_modes"]
+    assert set(h["supported_modes"]) <= {"fast", "cascade", "deep"}
+    stage2_ready = h["deep_stack_installed"] and h["teacher_artifacts_present"]
+    assert set(h["supported_modes"]) == ({"fast", "cascade", "deep"} if stage2_ready else {"fast"})
 
     r_m = client.get("/metrics")
     assert r_m.status_code == 200

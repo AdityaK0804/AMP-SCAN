@@ -16,10 +16,17 @@ Returns live runtime readiness, acceleration status, and available AI capabiliti
   "c_fast_features_enabled": true,
   "deep_loaded": false,
   "multitask_available": true,
+  "deep_stack_installed": true,
+  "teacher_artifacts_present": true,
   "supported_modes": ["fast", "cascade", "deep"],
   "esm_backbone": "facebook/esm2_t12_35M_UR50D"
 }
 ```
+
+`supported_modes` lists what this deployment can actually serve. Stage 2 (`cascade`,
+`deep`) needs the `[dl]` extra (`deep_stack_installed`) and the teacher artifacts
+(`teacher_artifacts_present`); where either is missing the list is `["fast"]` and the
+other modes return **503**. A fast-mode-only container image is the usual reason.
 
 ---
 

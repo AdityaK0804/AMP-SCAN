@@ -2,9 +2,16 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+
+# Where trained artifacts live. Overridable so a deployment can keep weights outside the
+# source tree; the weight fetcher and the serving code must agree on one value, so both
+# read this rather than deriving their own path from ROOT.
+MODELS_DIR = Path(os.environ.get("AMPSCAN_MODELS_DIR") or (ROOT / "models"))
+
 DATA_DIR = ROOT / "data"
 RAW_V3_DIR = DATA_DIR / "raw_v3"
 PROCESSED_V3_DIR = DATA_DIR / "processed_v3"

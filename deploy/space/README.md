@@ -33,9 +33,12 @@ replace the repository's own `README.md` with it.
 | `/docs` | GET | OpenAPI UI |
 
 `mode: "cascade"` and `mode: "deep"` return **503**: Stage 2 needs ESM-2 and the teacher
-ensemble, which this image leaves out on purpose. `/explain` returns its mutagenesis
-heatmap with `top_shap_drivers: []` and a `shap_error`, because TreeSHAP needs the
-teacher bundle.
+ensemble, which this image leaves out on purpose. `/explain`, and `/predict` with
+`include_shap: true`, return `top_shap_drivers: []` with a `shap_error` instead of
+failing, because TreeSHAP needs the teacher bundle.
+
+`/health` reports `deep_stack_installed` and `teacher_artifacts_present` separately, so a
+503 on `cascade` says whether the libraries or the weights are what is missing.
 
 ## Configuration
 
@@ -47,6 +50,7 @@ teacher bundle.
 | `AMPSCAN_CORS_ORIGIN_REGEX` | Optional regex for Vercel preview subdomains. |
 | `AMPSCAN_THREADS` | ONNX Runtime threads. 2 on free hardware. |
 | `AMPSCAN_DEFAULT_MODE` | Mode used when a request names none. `fast` here. |
+| `AMPSCAN_MODELS_DIR` | Where weights are written and read. One value for both. |
 
 Scores from this service are computational predictions for research triage, not
 experimental results.

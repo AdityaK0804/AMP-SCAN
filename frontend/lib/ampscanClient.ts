@@ -243,6 +243,12 @@ export type HealthResponse = {
   c_fast_features_enabled: boolean;
   deep_loaded: boolean;
   multitask_available: boolean;
+  /** Whether torch + transformers are installed in the deployment. */
+  deep_stack_installed?: boolean;
+  /** Whether the Stage 2 teacher weights are on disk. */
+  teacher_artifacts_present?: boolean;
+  /** What this deployment can actually serve. A fast-mode-only deployment reports
+   *  ["fast"], and "cascade" / "deep" requests to it return 503. */
   supported_modes: Mode[];
   esm_backbone: string | null;
 };

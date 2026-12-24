@@ -68,6 +68,11 @@ Optional multi-task heads (`--profile all`), which enable `potency_mic` and `saf
 responses: `v3/mic_reg_*.joblib` and `v3/safety_*.joblib`. `ampscan-fetch-weights` skips
 these without failing if the repo does not carry them.
 
+`AMPSCAN_MODELS_DIR` sets where weights are written and where the service loads them —
+one value for both, so they cannot diverge. A file already in place is reused as it is,
+whatever `--revision` says, because nothing records which revision produced it; pass
+`--force` when switching revision or repo into the same directory.
+
 ```bash
 pip install -U "huggingface_hub[cli]"
 hf auth login
@@ -118,6 +123,8 @@ inactivity, so the first request after a sleep pays container start plus that fe
 4. Check `https://<user>-<space>.hf.space/health`. `ready: true` means the weights
    arrived. `"status": "degraded_missing_weights"` means they did not: check
    `AMPSCAN_WEIGHTS_REPO`, the token, and the `v31/` prefix in the model repo.
+   `deep_stack_installed` and `teacher_artifacts_present` are reported separately, so a
+   503 on `cascade` tells you whether the libraries or the weights are what is missing.
 
 ## 3. Caveat on the numbers above
 

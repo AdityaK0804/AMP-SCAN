@@ -10,8 +10,9 @@
 # misconfigured Space diagnosable from /health instead of a blank crash log.
 set -euo pipefail
 
+# No --dest: both this command and the service read AMPSCAN_MODELS_DIR, so they cannot
+# disagree about where the weights landed.
 python -m ampscan.models.fetch_weights \
-  --dest "${AMPSCAN_MODELS_DIR:-/home/user/app/models}" \
   --profile "${AMPSCAN_WEIGHTS_PROFILE:-fast}" \
   --allow-missing
 

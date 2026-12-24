@@ -29,7 +29,7 @@ from typing import Any, Sequence
 import joblib
 import numpy as np
 
-from ampscan.constants import AA20_SET, MAX_LEN, MIN_LEN, ROOT
+from ampscan.constants import AA20_SET, MAX_LEN, MIN_LEN, MODELS_DIR
 from ampscan.features.biophysical import FEATURE_NAMES, featurize_many, physicochemical_summary
 from ampscan.models.calibration import LogitAffineCalibrator
 from ampscan.models.cascade import AMPscanV31Engine
@@ -177,8 +177,8 @@ class AMPscanService:
 
     def __init__(
         self,
-        v31_dir: Path = ROOT / "models" / "v31",
-        v3_aux_dir: Path = ROOT / "models" / "v3",
+        v31_dir: Path = MODELS_DIR / "v31",
+        v3_aux_dir: Path = MODELS_DIR / "v3",
         threads: int | None = None,
         load_deep_on_init: bool = False,
     ):
@@ -188,6 +188,10 @@ class AMPscanService:
         self._lock = threading.RLock()
         self._deep_sem = threading.Semaphore(int(os.environ.get("AMPSCAN_MAX_DEEP_CONCURRENCY", "2")))
         self.has_deep_stack = deep_stack_available()
+        # Stage 2 needs the teacher artifacts as well as the libraries. A fast-profile
+        # weight download leaves these out, so advertising `deep` on the strength of an
+        # installed torch would promise a mode that fails on first use.
+        self.has_teacher_artifacts = self._stat_teacher_artifacts()
 
         self.ready = (self.v31_dir / "ampscan_fast_student.onnx").exists() and (
             self.v31_dir / "engine_config.json"
@@ -215,17 +219,46 @@ class AMPscanService:
             )
         return self.engine
 
+    def _stat_teacher_artifacts(self) -> bool:
+        return (self.v31_dir / "teacher_bundle.joblib").exists() and (
+            self.v31_dir / "v31_multiscale_cnn.onnx"
+        ).exists()
+
+    def teacher_artifacts_present(self) -> bool:
+        """Whether the Stage 2 artifacts are on disk, re-checked until they appear.
+
+        The flag set at startup would otherwise keep refusing `cascade` and `deep` in a
+        long-lived process even after someone ran the `--profile deep` fetch that the 503
+        asks for. Once seen, the answer is cached: the engine never unloads them.
+        """
+        if not self.has_teacher_artifacts:
+            self.has_teacher_artifacts = self._stat_teacher_artifacts()
+        return self.has_teacher_artifacts
+
     def _check_mode(self, mode: str) -> None:
-        """Reject `cascade`/`deep` early when the deep stack is not installed."""
-        if mode != "fast" and not self.has_deep_stack:
+        """Reject `cascade`/`deep` early when Stage 2 cannot run, saying what is missing."""
+        if mode == "fast":
+            return
+        if not self.has_deep_stack:
             raise DeepStackUnavailable(
                 f"Mode '{mode}' needs the deep-learning stack (torch + transformers), which is not "
                 "installed in this deployment. Use mode='fast', or install the '[dl]' extra."
             )
+        if not self.teacher_artifacts_present():
+            raise DeepStackUnavailable(
+                f"Mode '{mode}' needs the teacher artifacts (teacher_bundle.joblib and "
+                f"v31_multiscale_cnn.onnx), which are not in {self.v31_dir}. Use mode='fast', or "
+                "fetch them with `ampscan-fetch-weights --profile deep`."
+            )
+
+    @property
+    def stage2_available(self) -> bool:
+        """True when both the libraries and the teacher artifacts for Stage 2 are present."""
+        return self.has_deep_stack and self.teacher_artifacts_present()
 
     @property
     def supported_modes(self) -> list[str]:
-        return ["fast", "cascade", "deep"] if self.has_deep_stack else ["fast"]
+        return ["fast", "cascade", "deep"] if self.stage2_available else ["fast"]
 
     def _ensure_aux(self) -> None:
         if self._aux_loaded:
@@ -267,6 +300,7 @@ class AMPscanService:
             "deep_loaded": bool(self.engine and self.engine.deep_loaded),
             "multitask_available": self.has_multitask,
             "deep_stack_installed": self.has_deep_stack,
+            "teacher_artifacts_present": self.teacher_artifacts_present(),
             "supported_modes": self.supported_modes,
             "esm_backbone": self.engine.cfg.get("esm_hf_id") if self.engine else None,
         }
@@ -342,6 +376,17 @@ class AMPscanService:
             for i in idx
         ]
 
+    def try_shap_drivers(self, xb_row: np.ndarray, top_k: int = 8) -> tuple[list[dict[str, Any]], str | None]:
+        """TreeSHAP drivers, or `([], reason)` when the teacher bundle or `shap` is absent.
+
+        The fast-mode-only deployment image carries neither, and an optional explanation
+        should not turn a successful score into a 500.
+        """
+        try:
+            return self.shap_drivers_one(xb_row, top_k=top_k), None
+        except (ImportError, FileNotFoundError, RuntimeError, KeyError) as exc:
+            return [], f"TreeSHAP drivers unavailable in this deployment: {exc}"
+
     def predict_one(
         self,
         raw_seq: str,
@@ -401,7 +446,10 @@ class AMPscanService:
             res["potency_mic"] = mt.get("potency_mic")
             res["safety"] = mt.get("safety")
         if include_shap:
-            res["top_shap_drivers"] = self.shap_drivers_one(xb[0], top_k=8)
+            drivers, shap_error = self.try_shap_drivers(xb[0], top_k=8)
+            res["top_shap_drivers"] = drivers
+            if shap_error is not None:
+                res["shap_error"] = shap_error
         return res
 
     def predict_batch(
