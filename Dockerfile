@@ -19,7 +19,14 @@
 FROM python:3.11-slim
 
 # Hugging Face Spaces run the container as UID 1000.
-RUN useradd -m -u 1000 user
+#
+# useradd gives /home/user mode 700, which no other UID can even traverse. A host that
+# runs the image as a different user then cannot reach the application at all, and
+# python reports "No module named 'ampscan'" from a directory that is plainly there.
+# Vercel's container runtime does exactly that. 755 keeps the files owned by `user`
+# while letting any UID read them; nothing secret lives here, the weights are fetched
+# at runtime into a path the running user owns.
+RUN useradd -m -u 1000 user && chmod 755 /home/user
 ENV HOME=/home/user \
     PATH=/home/user/.local/bin:$PATH \
     PYTHONUNBUFFERED=1 \
@@ -40,13 +47,27 @@ ENV HOME=/home/user \
     AMPSCAN_MODELS_DIR=/home/user/app/models \
     PORT=7860
 
-USER user
 WORKDIR /home/user/app
 
 # Runtime dependencies only, pinned to majors that the v3.1 engine was verified against.
 # Deliberately absent: torch, transformers, lightgbm, shap, pandas, pyarrow, scikit-learn.
-COPY --chown=user deploy/space/requirements.txt ./requirements.txt
+#
+# Installed as root, BEFORE dropping to `user`, so they land in /usr/local rather than
+# /home/user/.local. A per-user install is only importable by that UID, and a host that
+# runs the image as a different user then starts and dies on "No module named 'uvicorn'".
+# Vercel's container runtime does exactly that. A system install works under any UID,
+# including the UID 1000 that Hugging Face Spaces uses.
+COPY deploy/space/requirements.txt ./requirements.txt
 RUN pip install --no-cache-dir -r requirements.txt
+
+# The weights directory is written at container start, so it has to be writable by
+# whichever UID the host runs as, not just by `user`. Creating it here with open
+# permissions is what lets the same image serve a Space running as UID 1000 and a host
+# that picks its own UID. Nothing secret is written: these are the public-by-intent
+# inference weights, in a container filesystem that is discarded on exit.
+RUN mkdir -p /home/user/app/models && chmod 777 /home/user/app/models
+
+USER user
 
 # Application source. data/ and reports/ are needed because /metrics reads the committed
 # benchmark JSONs; .dockerignore keeps the large CSV dumps and the frontend out.
