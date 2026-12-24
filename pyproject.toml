@@ -7,7 +7,7 @@ name = "ampscan"
 version = "3.1.0"
 description = "Homology-aware, shortcut-free AI/ML platform for antimicrobial peptide discovery, potency, and safety prediction."
 readme = "README.md"
-license = { file = "LICENSE" }
+license = { text = "Apache-2.0" }
 requires-python = ">=3.10"
 dependencies = [
     "numpy>=1.26",
@@ -63,6 +63,9 @@ ampscan-train-v3 = "ampscan.models.train_v3:main"
 ampscan-train-v31 = "ampscan.models.train_v31_distill:main"
 ampscan-train-esm2-lora = "ampscan.models.train_esm2_lora:main"
 ampscan-fetch-weights = "ampscan.models.fetch_weights:main"
+
+[tool.setuptools]
+license-files = ["LICENSE", "NOTICE", "LICENSES/*.txt"]
 
 [tool.setuptools.packages.find]
 where = ["."]

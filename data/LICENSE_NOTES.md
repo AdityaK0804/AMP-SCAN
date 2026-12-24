@@ -1,6 +1,6 @@
 # Data Licenses & Provenance — AMPscan v3 / v3.1
 
-Code in this repository is licensed under the **MIT License** (`LICENSE`). External peptide sequence databases are **not** re-licensed as MIT and remain under their respective upstream licenses. Raw FASTA/XLSX dumps (`data/raw_v3/`) are excluded from Git via `.gitignore` and can be reproduced cleanly with `ampscan-download && ampscan-build-v3`.
+Code in this repository is licensed under **Apache-2.0** (`LICENSE`, `NOTICE`). The position on model weights and curated tables is in [`MODEL_AND_DATA_LICENSE.md`](../MODEL_AND_DATA_LICENSE.md). External peptide sequence databases are **not** re-licensed and remain under their respective upstream licenses. Raw FASTA/XLSX dumps (`data/raw_v3/`) are excluded from Git via `.gitignore` and can be reproduced cleanly with `ampscan-download && ampscan-build-v3`.
 
 ---
 
@@ -8,17 +8,17 @@ Code in this repository is licensed under the **MIT License** (`LICENSE`). Exter
 
 ### 1. DRAMP 4.0 (Positives)
 - **Source:** Data Repository of Antimicrobial Peptides (Figshare record `27233508`: General, Patent, Clinical, Expanded, Stability, and Specific/Stapled `.xlsx` tables; `5,909` unverified computational `Candidate AMP` predictions explicitly excluded).
-- **License:** CC BY 4.0
+- **License:** CC BY 4.0, as stated in the DRAMP 4.0 paper (the Figshare record itself has no licence set)
 - **Citation:** Ma et al., *Nucleic Acids Research* 53:D403–D410 (2025), https://doi.org/10.1093/nar/gkae1046; Shi et al., *Nucleic Acids Research* 50:D488–D496 (2022).
 
 ### 2. GRAMPA (Positives, Lab-Inactive Hard Negatives & Quantitative MIC Regression)
 - **Source:** Giant Repository of AMP Activities (`zswitten/Antimicrobial-Peptides`, `grampa.csv` — `51,345` quantitative MIC records → active AMPs `min_log10_MIC <= 1.5`, lab-inactive hard negatives `min_log10_MIC > 2.0`, and `4,366`-sequence multi-species MIC regression table).
-- **License:** Open-access / MIT
+- **License:** Not confirmed. The preprint says the CSV is public but states no licence. It was compiled from APD, DADP, DBAASP, DRAMP and YADAMP, whose own terms also apply.
 - **Citation:** Witten & Witten, *bioRxiv* 692681 (2019).
 
 ### 3. CHAMP (Multi-Task Mammalian Safety — Hemolysis & Cytotoxicity)
 - **Source:** `MaCongLab/CHAMP` (`7,253` curated canonical peptides across Hemolysis, Cytotoxicity, and Combined Toxicity endpoints).
-- **License:** CC BY 4.0
+- **License:** Not confirmed.
 - **Citation:** MaCongLab CHAMP benchmark dataset (2026).
 
 ### 4. AMPlify (Positives & Non-AMP Negatives)
@@ -28,13 +28,18 @@ Code in this repository is licensed under the **MIT License** (`LICENSE`). Exter
 
 ### 5. amPEPpy (Positives & Length-Proportional Non-AMP Negatives)
 - **Source:** `tlawrence3/amPEPpy` (`M_model_train_AMP_sequence.numbered.fasta`, `M_model_train_nonAMP_sequence.numbered.fasta`).
-- **License:** Open-access (GPL-3.0 code; curated UniProt/APD3 sequences)
+- **License:** Not confirmed for the dataset. The sequences come from the AmPEP dataset (Bhadra et al., 2018), and a licence on the amPEPpy code does not settle the data terms.
 - **Citation:** Lawrence et al., *Bioinformatics* 37(14):2058–2060 (2021).
 
 ### 6. UniProtKB / Swiss-Prot Reviewed Cleaved Mature Non-AMP Peptides (Primary Negatives)
 - **Source:** `rest.uniprot.org` REST API query for reviewed (`Swiss-Prot`) cleaved mature `Peptide`, `Propeptide`, signal-`Chain`, transit-`Chain`, and `INIT_MET`-`Chain` entries (`start > 1`, lengths `5–100 aa`), excluding antimicrobial/antibiotic/toxin/defensin/bacteriocin keywords and GO terms (`15,753` cleaved mature entries downloaded; `72–74%` of final v3 negatives).
 - **License:** CC BY 4.0
 - **Citation:** The UniProt Consortium, *Nucleic Acids Research* 53:D609–D617 (2025).
+
+### 7. DBAASP (Evaluation Only: Cohort 2 / Cohort 2b Positives)
+- **Source:** Database of Antimicrobial Activity and Structure of Peptides. Used for out-of-distribution evaluation and homology isolation, not ingested directly for training (GRAMPA includes some DBAASP records). Sequences are committed in `data/splits/dbaasp_ood/`.
+- **License:** DBAASP's own terms (https://dbaasp.org/terms-and-conditions): free to copy, adapt and redistribute, with public acknowledgement of DBAASP as the source, including after modification.
+- **Citation:** Pirtskhalava et al., *Nucleic Acids Research* 49:D288–D297 (2021), https://doi.org/10.1093/nar/gkaa991
 
 ---
 
