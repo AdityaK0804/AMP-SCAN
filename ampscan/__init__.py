@@ -1,3 +1,3 @@
-"""AMPscan v3 — shortcut-free, homology-aware AI/ML package for antimicrobial peptides."""
+"""AMPscan v3.1 — shortcut-free, homology-aware AI/ML package for antimicrobial peptides."""
 
-__version__ = "3.0.0-alpha.1"
+__version__ = "3.1.0"
