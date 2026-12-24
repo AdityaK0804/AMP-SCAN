@@ -926,7 +926,11 @@
 .notebook {
   margin: auto;
   background: transparent;
-  overflow: visible;
+  /* The entry form is taller than a short laptop window, so the open book
+     scrolls at every width. .notebook.shutting restores overflow for the
+     closing flight, which animates outside the dialog. */
+  max-height: 96svh;
+  overflow: auto;
   width: min(880px, 94vw);
   max-width: none;
   color: #3d2b21;
@@ -1621,4 +1625,12 @@
 }
 .callUnsure .dialValue {
   stroke: #7c6f52;
+}
+
+/* A full readout is far taller than the animation-only slip, so it must not
+   inherit the Flask preview's upward nudge on phones. */
+@media (max-width: 850px) {
+  .boiler .demoSlip.withReadout {
+    top: 0;
+  }
 }
