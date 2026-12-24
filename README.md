@@ -270,7 +270,31 @@ ampscan serve --host 0.0.0.0 --port 8000
 
 Interactive OpenAPI docs: `http://127.0.0.1:8000/docs` · Full JSON/TypeScript contract: [`services/predict_api/API_CONTRACT.md`](services/predict_api/API_CONTRACT.md)
 
-### 4. Run Full Verification Test Suite
+### 4. Deploy the API as a CPU Container
+
+[`/Dockerfile`](Dockerfile) builds a CPU-only image that serves **`fast` mode only** — the
+497-D biophysical kernel plus the distilled LightGBM-in-ONNX student, which is pure ONNX
+Runtime and NumPy. torch, transformers and lightgbm are left out, which keeps the image
+around 480–500 MB instead of several GB; `cascade` and `deep` return HTTP 503 there, and
+`/explain` drops its TreeSHAP drivers. Fast mode peaks near 180 MB of RSS, including a
+2,000-peptide batch and a 1,976-window protein scan.
+
+Weights are neither committed nor baked into the image: `ampscan-fetch-weights` pulls
+`ampscan_fast_student.onnx` (1.57 MB) and `engine_config.json` from a Hugging Face model
+repo named by `AMPSCAN_WEIGHTS_REPO` when the container starts.
+
+```bash
+docker build -t ampscan-api .
+docker run --rm -p 7860:7860 \
+  -e AMPSCAN_WEIGHTS_REPO=<user>/ampscan-v31 \
+  -e AMPSCAN_CORS_ORIGINS=https://<your-app>.vercel.app \
+  ampscan-api
+```
+
+Full steps for a Hugging Face Space, the model repo, and pointing the Next.js frontend at
+the deployed API: [`deploy/space/DEPLOY.md`](deploy/space/DEPLOY.md).
+
+### 5. Run Full Verification Test Suite
 
 ```bash
 pytest tests/ -v

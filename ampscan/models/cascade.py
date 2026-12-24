@@ -28,8 +28,11 @@ from scipy.special import expit
 from ampscan.constants import ROOT
 from ampscan.features.biophysical import featurize_many
 from ampscan.models.calibration import LogitAffineCalibrator, SplitConformalClassifier, prob_to_logit
-from ampscan.models.cnn import encode_sequences
-from ampscan.models.esm2 import extract_esm2_multilayer_embeddings
+
+# NOTE: `ampscan.models.cnn` (torch) and `ampscan.models.esm2` (torch + transformers) are
+# imported lazily inside the Stage 2 code paths only. `fast` mode is pure
+# ONNX Runtime + NumPy, so a fast-only deployment (e.g. the CPU inference image)
+# needs neither torch nor transformers installed.
 
 
 def _make_ort_session(onnx_path: Path, threads: int = 4) -> ort.InferenceSession:
@@ -85,6 +88,8 @@ class AMPscanV31Engine:
 
     def _predict_cnn_onnx(self, seqs: Sequence[str], batch_size: int = 256) -> np.ndarray:
         assert self.cnn_sess is not None
+        from ampscan.models.cnn import encode_sequences
+
         idx, mask = encode_sequences(seqs)
         in_idx = self.cnn_sess.get_inputs()[0].name
         in_mask = self.cnn_sess.get_inputs()[1].name
@@ -124,6 +129,8 @@ class AMPscanV31Engine:
         assert self.teacher_bundle is not None
         if len(seqs) == 0:
             return np.empty(0, dtype=np.float64)
+        from ampscan.models.esm2 import extract_esm2_multilayer_embeddings
+
         feats = featurize_many(seqs) if xb is None else xb
         adapter_raw = self.cfg.get("esm_adapter_path")
         adapter_path = Path(adapter_raw) if adapter_raw else None

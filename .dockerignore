@@ -1,0 +1,24 @@
+# Keep the build context small: only ampscan/, services/ and two report folders are
+# copied, but an excluded context still has to be uploaded to the builder.
+.git
+.github
+frontend
+notebooks
+app
+models
+data
+!data/splits_v3/split_stats_v3.json
+reports
+!reports/v31_benchmark
+!reports/v3_benchmark
+tests
+archive
+research
+*.docx
+*.pdf
+*.parquet
+.venv
+**/__pycache__
+**/*.pyc
+.pytest_cache
+.ruff_cache

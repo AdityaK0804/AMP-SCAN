@@ -22,8 +22,10 @@ import numpy as np
 from scipy.optimize import minimize
 from scipy.special import expit
 from scipy.stats import norm
-from sklearn.metrics import average_precision_score, brier_score_loss, f1_score, matthews_corrcoef, roc_auc_score
-from sklearn.model_selection import StratifiedGroupKFold
+
+# scikit-learn is imported lazily inside the training/evaluation helpers below. The serving
+# path only uses `LogitAffineCalibrator` and `SplitConformalClassifier`, so a deployment
+# image that scores peptides needs no scikit-learn at all.
 
 
 def split_val_fit_and_cal(
@@ -37,6 +39,8 @@ def split_val_fit_and_cal(
     `val_cal` is held strictly untouched by model/blender fitting and used ONLY for
     post-hoc calibration (`LogitAffineCalibrator`) and Split Conformal `q_hat` estimation.
     """
+    from sklearn.model_selection import StratifiedGroupKFold
+
     y = np.asarray(labels, dtype=np.int64)
     g = np.asarray(list(cluster_ids))
     sgkf = StratifiedGroupKFold(n_splits=2, shuffle=True, random_state=seed)
@@ -228,6 +232,14 @@ def ece_score(y_true: np.ndarray, y_prob: np.ndarray, n_bins: int = 15) -> float
 
 
 def binary_metrics(y_true: np.ndarray, y_prob: np.ndarray, threshold: float = 0.5) -> dict[str, float]:
+    from sklearn.metrics import (
+        average_precision_score,
+        brier_score_loss,
+        f1_score,
+        matthews_corrcoef,
+        roc_auc_score,
+    )
+
     y = np.asarray(y_true, dtype=np.int64)
     p = np.asarray(y_prob, dtype=np.float64)
     pred = (p >= threshold).astype(np.int64)
@@ -327,6 +339,8 @@ def cluster_bootstrap_auc_diff(
     homology clusters for v3_test) with replacement so correlated windows from the same parent
     are never treated as independent observations.
     """
+    from sklearn.metrics import roc_auc_score
+
     y = np.asarray(y_true, dtype=np.int64)
     pa = np.asarray(pred_a, dtype=np.float64)
     pb = np.asarray(pred_b, dtype=np.float64)

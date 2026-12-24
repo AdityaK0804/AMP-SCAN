@@ -33,14 +33,34 @@ from ampscan.constants import AA20_SET, MAX_LEN, MIN_LEN, ROOT
 from ampscan.features.biophysical import FEATURE_NAMES, featurize_many, physicochemical_summary
 from ampscan.models.calibration import LogitAffineCalibrator
 from ampscan.models.cascade import AMPscanV31Engine
-from ampscan.models.esm2 import extract_esm2_multilayer_embeddings
 from ampscan.models.optimizer import run_in_silico_optimization
+
+# `ampscan.models.esm2` pulls in torch + transformers; it is imported lazily so that a
+# fast-mode-only deployment boots without the `dl` extra installed.
 
 SCAN_MAX_LEN = 5000
 SCAN_MAX_WINDOWS = 4000
 BATCH_MAX_SIZE = 2000
 
 _WS_RE = re.compile(r"\s+")
+
+
+class DeepStackUnavailable(RuntimeError):
+    """Raised when `cascade`/`deep` is requested but the `[dl]` extra is not installed.
+
+    The fast-mode-only deployment image omits torch/transformers/lightgbm on purpose, so
+    Stage 2 cannot run there. Callers (FastAPI) should surface this as HTTP 503.
+    """
+
+
+def deep_stack_available() -> bool:
+    """True when torch + transformers are importable, i.e. Stage 2 can run at all."""
+    from importlib.util import find_spec
+
+    try:
+        return find_spec("torch") is not None and find_spec("transformers") is not None
+    except (ImportError, ValueError):  # pragma: no cover - defensive
+        return False
 
 
 def parse_fasta_records(raw: str) -> list[tuple[str, str]]:
@@ -167,6 +187,7 @@ class AMPscanService:
         self.threads = threads or int(os.environ.get("AMPSCAN_THREADS", "4"))
         self._lock = threading.RLock()
         self._deep_sem = threading.Semaphore(int(os.environ.get("AMPSCAN_MAX_DEEP_CONCURRENCY", "2")))
+        self.has_deep_stack = deep_stack_available()
 
         self.ready = (self.v31_dir / "ampscan_fast_student.onnx").exists() and (
             self.v31_dir / "engine_config.json"
@@ -193,6 +214,18 @@ class AMPscanService:
                 "Run `ampscan-download && ampscan-build-v3 && ampscan-train-v31` first."
             )
         return self.engine
+
+    def _check_mode(self, mode: str) -> None:
+        """Reject `cascade`/`deep` early when the deep stack is not installed."""
+        if mode != "fast" and not self.has_deep_stack:
+            raise DeepStackUnavailable(
+                f"Mode '{mode}' needs the deep-learning stack (torch + transformers), which is not "
+                "installed in this deployment. Use mode='fast', or install the '[dl]' extra."
+            )
+
+    @property
+    def supported_modes(self) -> list[str]:
+        return ["fast", "cascade", "deep"] if self.has_deep_stack else ["fast"]
 
     def _ensure_aux(self) -> None:
         if self._aux_loaded:
@@ -233,7 +266,8 @@ class AMPscanService:
             "c_fast_features_enabled": _load_fast_bio() is not None,
             "deep_loaded": bool(self.engine and self.engine.deep_loaded),
             "multitask_available": self.has_multitask,
-            "supported_modes": ["fast", "cascade", "deep"],
+            "deep_stack_installed": self.has_deep_stack,
+            "supported_modes": self.supported_modes,
             "esm_backbone": self.engine.cfg.get("esm_hf_id") if self.engine else None,
         }
 
@@ -247,6 +281,8 @@ class AMPscanService:
         self._ensure_aux()
         if not seqs or (not self._mic_models and not self._safety_models):
             return [{} for _ in seqs]
+        from ampscan.models.esm2 import extract_esm2_multilayer_embeddings
+
         eng = self._ensure_ready()
         feats = featurize_many(seqs) if xb is None else xb
         esm_emb = (
@@ -322,6 +358,7 @@ class AMPscanService:
                 "seq": val["seq"],
                 "length": val["length"],
             }
+        self._check_mode(mode)
         eng = self._ensure_ready()
         seq = val["seq"]
         xb = featurize_many([seq])
@@ -376,6 +413,7 @@ class AMPscanService:
     ) -> dict[str, Any]:
         if len(items) > BATCH_MAX_SIZE:
             raise ValueError(f"Batch size {len(items)} exceeds maximum {BATCH_MAX_SIZE}.")
+        self._check_mode(mode)
         eng = self._ensure_ready()
 
         results: list[dict[str, Any]] = [{} for _ in items]
@@ -492,6 +530,7 @@ class AMPscanService:
             }
 
         win_seqs = [seq[s : s + window] for s in starts]
+        self._check_mode(mode)
         eng = self._ensure_ready()
         if mode == "fast":
             probs, _ = eng.predict_fast(win_seqs, target_prior=target_prior)
