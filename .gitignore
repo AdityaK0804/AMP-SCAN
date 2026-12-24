@@ -82,3 +82,8 @@ Thumbs.db
 reports/benchmarks/cache/**/*.m8
 reports/benchmarks/cache/**/*.fasta
 reports/benchmarks/cache/**/tmp_*
+
+# Trained weight archives pulled back from a training run
+ampscan_*_weights.tar.gz
+ampscan_*_models.tar.gz
+ampscan_src.zip

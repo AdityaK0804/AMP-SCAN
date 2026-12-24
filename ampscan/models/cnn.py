@@ -151,13 +151,14 @@ class MultiScaleMaskedCNN(nn.Module):
         # 2. Masked max pooling
         valid_bool = mask > 0.5
         has_valid = valid_bool.any(dim=-1)
-        h_neg = h.masked_fill(~valid_bool, -1e9)
+        # Sentinel from the tensor's dtype: a literal -1e9 overflows fp16 under autocast.
+        h_neg = h.masked_fill(~valid_bool, torch.finfo(h.dtype).min)
         p_max = torch.where(has_valid, h_neg.amax(dim=-1), torch.zeros_like(p_mean))
 
         # 3. Masked gated attention pooling
         ht = h.transpose(1, 2)  # (B, L, C)
         scores = self.attn_w(torch.tanh(self.attn_v(ht)) * torch.sigmoid(self.attn_u(ht))).squeeze(-1)  # (B, L)
-        scores = scores.masked_fill(~(valid_mask > 0.5), -1e9)
+        scores = scores.masked_fill(~(valid_mask > 0.5), torch.finfo(scores.dtype).min)
         weights = torch.softmax(scores, dim=-1) * valid_mask.to(dtype=ht.dtype)
         weights = weights / weights.sum(dim=-1, keepdim=True).clamp(min=1e-8)
         p_attn = torch.bmm(weights.unsqueeze(1), ht).squeeze(1)

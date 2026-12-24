@@ -389,9 +389,16 @@ def build_v3_splits(
 
         # Step 6: Per-split dual debiasing (5-aa length bin + starts_m exact 1:1 balance!)
         # Run a fixed-point loop so E-value shrinkage on smaller balanced DBs can never expose a boundary hit.
+        # Each round permanently drops the offending ids from full_splits, so the pool
+        # strictly shrinks and the loop must terminate. Four rounds was simply too few
+        # for the real six-database pool: hits fall off steeply (528 -> 27 for
+        # val_vs_train) but had not reached zero, so the build aborted on data that was
+        # converging perfectly well. Give it room, and fail only if a round makes no
+        # progress at all, which is the real non-convergence signal.
         balanced_pruned = Counter()
-        max_rounds = 4
+        max_rounds = 12
         converged = False
+        stalled = False
         balanced_splits: dict[str, pd.DataFrame] = {}
         for _round in range(max_rounds):
             balanced_splits = {
@@ -422,13 +429,31 @@ def build_v3_splits(
             if not round_hits["val"] and not round_hits["test"]:
                 converged = True
                 break
+            removed_this_round = 0
             for sp in ("val", "test"):
                 if round_hits[sp]:
+                    before = len(full_splits[sp])
                     full_splits[sp] = full_splits[sp][~full_splits[sp]["id"].isin(round_hits[sp])].reset_index(drop=True)
+                    removed_this_round += before - len(full_splits[sp])
+            print(
+                f"[split] boundary pruning round {_round + 1}: "
+                f"val={len(round_hits['val'])} test={len(round_hits['test'])} hits, "
+                f"{removed_this_round} sequences dropped",
+                flush=True,
+            )
+            if removed_this_round == 0:
+                # Hits that cannot be removed mean the loop can never clear them.
+                stalled = True
+                break
         if not converged:
+            reason = (
+                "a round found boundary hits it could not remove"
+                if stalled
+                else f"it was still pruning after {max_rounds} rounds"
+            )
             raise RuntimeError(
-                f"Fixed-point balanced boundary pruning failed to converge after {max_rounds} rounds "
-                f"(remaining boundary hits pruned={dict(balanced_pruned)})."
+                f"Fixed-point balanced boundary pruning failed to converge: {reason} "
+                f"(boundary hits pruned so far={dict(balanced_pruned)})."
             )
         if balanced_pruned:
             print(f"[split] Fixed-point balanced boundary pruning: {dict(balanced_pruned)}", flush=True)
