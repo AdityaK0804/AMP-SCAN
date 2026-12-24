@@ -1,0 +1,48 @@
+# What Vercel does NOT need uploaded. Without this the upload is over 100 MB and the
+# deploy is refused: node_modules, a built .next and the training archives dwarf the
+# source. The container build context is filtered separately by .dockerignore, but an
+# excluded file still has to reach Vercel first, so it has to be cut here too.
+#
+# Two .gitignore rules this file follows, both of which have already broken a deploy:
+#
+# 1. A pattern with no slash matches at EVERY level, not just the root. A bare `models`
+#    also removed ampscan/models, so the image built fine and then died on each request
+#    with "No module named 'ampscan.models'". Every directory below is anchored with a
+#    leading slash for that reason.
+# 2. Excluding a directory outright means a later `!` cannot bring anything inside it
+#    back, so the contents are excluded with `dir/*` instead. .dockerignore does allow
+#    re-inclusion after a directory exclusion, which is why its equivalent lines differ.
+/.git
+/.github
+/.venv
+/venv
+node_modules
+/frontend/.next
+
+# Trained weights and the archives they come in. Weights are pulled at container start
+# from the private Blob store instead. `/models` only: ampscan/models is source.
+/models
+*.tar.gz
+*.zip
+
+# Training data. The Dockerfile copies exactly one file out of data/, for /metrics.
+# `/data` only: ampscan/data is source.
+/data/*
+!/data/splits_v3
+/data/splits_v3/*
+!/data/splits_v3/split_stats_v3.json
+
+# Reports: the image serves the two benchmark folders through /metrics and needs no
+# per-sequence CSV, which is where the weight is.
+/reports/*
+!/reports/v31_benchmark
+!/reports/v3_benchmark
+
+/notebooks
+/tests
+/archive
+/research
+/scratch
+*.parquet
+*.docx
+*.pdf

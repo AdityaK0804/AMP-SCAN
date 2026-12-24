@@ -87,3 +87,5 @@ reports/benchmarks/cache/**/tmp_*
 ampscan_*_weights.tar.gz
 ampscan_*_models.tar.gz
 ampscan_src.zip
+.vercel
+.env*
