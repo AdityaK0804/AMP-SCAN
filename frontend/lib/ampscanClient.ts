@@ -78,8 +78,9 @@ export type PredictValid = {
   routed_to_deep: boolean;
   p_amp: number;
   label: "AMP" | "non-AMP";
-  /** Split-conformal set at alpha: "AMP", "non-AMP", "both" (abstain) or "none". */
-  conformal_call: string;
+  /** Split-conformal set at alpha: "AMP", "non-AMP", or "Uncertain" when the
+   *  set holds both classes and the model is abstaining. */
+  conformal_call: "AMP" | "non-AMP" | "Uncertain" | (string & {});
   conformal_alpha: number;
   target_prior: number | null;
   physicochemical: Physicochemical;
@@ -102,7 +103,7 @@ export type BatchRowValid = {
   length: number;
   p_amp: number;
   label: "AMP" | "non-AMP";
-  conformal_call: string;
+  conformal_call: "AMP" | "non-AMP" | "Uncertain" | (string & {});
   routed_to_deep: boolean;
   potency_mic?: PotencyMic | null;
   safety?: Safety | null;
@@ -267,6 +268,20 @@ export class AmpscanApiError extends Error {
   get isMissingWeights(): boolean {
     return this.status === 503;
   }
+
+  /** Certainly a transport failure: fetch itself did not complete, or a proxy
+   *  said it could not reach the upstream. */
+  get isTransport(): boolean {
+    return this.status === 0 || this.status === 502 || this.status === 504;
+  }
+
+  /** A 500 with a non-JSON body. The Next.js rewrite answers this way when
+   *  nothing is listening on the API port, but Starlette also returns a plain
+   *  "Internal Server Error" for an unhandled exception, so this alone cannot
+   *  say which happened: `classifyFailure` probes /health to settle it. */
+  get isAmbiguous500(): boolean {
+    return this.status === 500 && !(this.detail !== null && typeof this.detail === "object");
+  }
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -395,4 +410,43 @@ export function optimize(
     top_k: opts.topK ?? 10,
     target_prior: opts.targetPrior ?? null,
   });
+}
+
+export type Failure =
+  /** The service is up but started without model weights. */
+  | { kind: "no-weights"; detail: string }
+  /** Nothing answered: the backend is not running, or cannot be reached. */
+  | { kind: "unreachable"; detail: string }
+  /** The service received the request and failed to answer it. */
+  | { kind: "failed"; detail: string };
+
+/** Turn a thrown error into the one state worth showing a user. An ambiguous
+ *  500 is settled by probing /health: if that answers, the service is up and
+ *  this was a failed request, not a disconnection. */
+export async function classifyFailure(err: unknown): Promise<Failure> {
+  if (!(err instanceof AmpscanApiError)) {
+    return { kind: "failed", detail: err instanceof Error ? err.message : "Unknown error." };
+  }
+  if (err.isMissingWeights) return { kind: "no-weights", detail: err.message };
+  if (err.isTransport) {
+    return {
+      kind: "unreachable",
+      detail: err.status === 0 ? err.message : "Nothing answered for the AMPscan API.",
+    };
+  }
+  if (err.isAmbiguous500) {
+    try {
+      await health();
+      return {
+        kind: "failed",
+        detail: "The service is up but failed while handling the request. Check the uvicorn log.",
+      };
+    } catch {
+      return {
+        kind: "unreachable",
+        detail: "The page reached its API proxy, but nothing answered on port 8000.",
+      };
+    }
+  }
+  return { kind: "failed", detail: err.message };
 }
