@@ -8,6 +8,8 @@ import { FlaskConical, Microscope, ArrowDown, RotateCcw } from "lucide-react";
 import Journal from "./Journal";
 import Mark from "@/components/Mark";
 import { health } from "@/lib/reports";
+import { predict, classifyFailure } from "@/lib/ampscanClient";
+import Readout, { type Outcome } from "./Readout";
 import { Tools, Apparatus } from "./Equipment";
 import "./theatre.css";
 
@@ -24,20 +26,24 @@ function Theatre() {
   const start = useRef<number | null>(null);
   const [requestOpen, setOpen] = useState(0);
   const [memo, setMemo] = useState("");
+  const [outcome, setOutcome] = useState<Outcome | null>(null);
+  const run = useRef(0);
+  const dismiss = useRef<HTMLButtonElement>(null);
   const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
   useEffect(() => {
     let active = true;
     health()
       .then((data) => {
-        if (active)
-          setStatus(
-            data.status === "reports_only"
-              ? "Classification offline. This server only provides reports."
-              : "Preview only. No prediction will be submitted.",
-          );
+        if (!active) return;
+        setStatus(
+          data.ready
+            ? "Service ready. Your sequence will be scored for real."
+            : "Service is up but no model is loaded, so sequences come back without a score.",
+        );
       })
       .catch(() => {
-        if (active) setStatus("Service unavailable. The preview still works.");
+        if (active)
+          setStatus("Service unreachable. Notes still save; scoring needs the backend on port 8000.");
       });
     router.prefetch("/");
     return () => {
@@ -53,6 +59,9 @@ function Theatre() {
     return () => clearTimeout(timer);
   }, [leaving, router]);
   useEffect(() => {
+    if (stage === "finished") dismiss.current?.focus({ preventScroll: true });
+  }, [stage]);
+  useEffect(() => {
     if (stage !== "moving") return;
     const timer = setTimeout(
       () => setStage("finished"),
@@ -60,11 +69,34 @@ function Theatre() {
     );
     return () => clearTimeout(timer);
   }, [stage, scope]);
-  function play(label: string, note: string) {
+  /** Starts the instrument animation and, when a sequence came with the entry,
+   *  scores it in parallel so the result is ready as the lens comes into focus. */
+  function play(label: string, note: string, seq = "") {
     if (stage !== "idle") return;
     setName(label);
     setMemo(note);
     setStage("moving");
+    const trimmed = seq.trim();
+    if (!trimmed) {
+      setOutcome(null);
+      return;
+    }
+    const token = ++run.current;
+    setOutcome({ kind: "scoring" });
+    predict(trimmed, { mode: "fast" })
+      .then((res) => {
+        if (token !== run.current) return;
+        setOutcome(
+          res.valid ? { kind: "scored", data: res } : { kind: "rejected", error: res.error },
+        );
+      })
+      .catch(async (err: unknown) => {
+        const failure = await classifyFailure(err);
+        if (token !== run.current) return;
+        setOutcome(
+          failure.kind === "unreachable" ? { kind: "offline", detail: failure.detail } : failure,
+        );
+      });
   }
   return (
     <main
@@ -210,15 +242,22 @@ function Theatre() {
               </div>
             )}
             {stage === "finished" && (
-              <div className="demoSlip">
-                <small>{scope ? "Microscope" : "Flask"} · Demo only</small>
-                <h2>{name}</h2>
-                {memo && <blockquote>{memo}</blockquote>}
-                <p>Illustrative animation. No prediction was made.</p>
+              <div className={"demoSlip" + (outcome ? " withReadout" : "")}>
+                {outcome ? (
+                  <Readout outcome={outcome} title={name} />
+                ) : (
+                  <>
+                    <small>{scope ? "Microscope" : "Flask"} · Demo only</small>
+                    <h2>{name}</h2>
+                    {memo && <blockquote>{memo}</blockquote>}
+                    <p>Illustrative animation. No sequence was submitted.</p>
+                  </>
+                )}
                 <button
-                  autoFocus
+                  ref={dismiss}
                   onClick={() => {
                     setStage("idle");
+                    setOutcome(null);
                     setOpen((v) => v + 1);
                   }}
                 >
