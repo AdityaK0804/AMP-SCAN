@@ -53,14 +53,14 @@ STATIC_SOURCES: dict[str, dict[str, Any]] = {
         },
     },
     "grampa": {
-        "license": "MIT / Public Academic Compilation",
+        "license": "Not confirmed; see data/LICENSE_NOTES.md",
         "citation": "Witten & Witten, bioRxiv 692681 (2019); github.com/zswitten/Antimicrobial-Peptides",
         "files": {
             "grampa/grampa.csv": "https://raw.githubusercontent.com/zswitten/Antimicrobial-Peptides/master/data/grampa.csv",
         },
     },
     "champ": {
-        "license": "CC BY 4.0",
+        "license": "Not confirmed; see data/LICENSE_NOTES.md",
         "citation": "MaCongLab/CHAMP, Digital Discovery 5(12):5874-5888 (2026)",
         "files": {
             "champ/complete_train.csv": "https://raw.githubusercontent.com/MaCongLab/CHAMP/main/data/complete_data/train_total.csv",
@@ -75,7 +75,7 @@ STATIC_SOURCES: dict[str, dict[str, Any]] = {
         },
     },
     "ampeppy": {
-        "license": "GPL-3.0 / Public Benchmark FASTAs",
+        "license": "Not confirmed; see data/LICENSE_NOTES.md",
         "citation": "Lawrence et al., Bioinformatics 37(14):2058-2060 (2021); github.com/tlawrence3/amPEPpy",
         "files": {
             "ampeppy/M_model_train_AMP_sequence.numbered.fasta": "https://raw.githubusercontent.com/tlawrence3/amPEPpy/master/training_data/M_model_train_AMP_sequence.numbered.fasta",

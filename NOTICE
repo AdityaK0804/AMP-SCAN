@@ -1,0 +1,13 @@
+AMPscan
+Copyright 2026 Aditya Kumar and Sudheesh02
+
+AMPscan is a collaborative project by Aditya Kumar (github.com/AdityaK0804)
+and Sudheesh02 (github.com/Sudheesh02).
+
+Licensed under the Apache License, Version 2.0. See LICENSE.
+
+Earlier versions were published at Sudheesh02/AMPscan under the MIT License,
+"Copyright (c) 2026 AMPscan authors". That copyright and permission notice is
+kept in LICENSES/MIT-original.txt.
+
+Model weights and datasets are covered separately. See MODEL_AND_DATA_LICENSE.md.
