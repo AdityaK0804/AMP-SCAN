@@ -166,7 +166,7 @@ def extract_esm2_multilayer_embeddings(
 
         hs_stack = torch.stack([h.float() for h in outputs.hidden_states[-k_use:]], dim=0).mean(dim=0)  # (B, T, H)
         mean_pool = (hs_stack * mask_f).sum(dim=1) / denom
-        hs_neg = hs_stack.masked_fill(~res_mask.unsqueeze(-1), -1e9)
+        hs_neg = hs_stack.masked_fill(~res_mask.unsqueeze(-1), torch.finfo(hs_stack.dtype).min)
         max_pool = hs_neg.amax(dim=1)
 
         emb = torch.cat([mean_pool, max_pool], dim=-1).cpu().numpy().astype(np.float32)
@@ -255,7 +255,10 @@ class ESM2LoRAClassifier(nn.Module):
 
         # Gated attention pooling over residues only
         scores = self.attn_w(torch.tanh(self.attn_v(hs)) * torch.sigmoid(self.attn_u(hs))).squeeze(-1)
-        scores = scores.masked_fill(~residue_mask.bool(), -1e9)
+        # Under autocast `scores` is fp16, whose max is 65504, so a literal -1e9 raises
+        # "value cannot be converted to type c10::Half without overflow". Take the
+        # sentinel from the tensor's own dtype so this works in fp16, bf16 and fp32.
+        scores = scores.masked_fill(~residue_mask.bool(), torch.finfo(scores.dtype).min)
         aw = torch.softmax(scores, dim=-1) * residue_mask.float()
         aw = aw / aw.sum(dim=-1, keepdim=True).clamp(min=1e-8)
         p_attn = torch.bmm(aw.unsqueeze(1), hs).squeeze(1)

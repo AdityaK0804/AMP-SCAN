@@ -137,7 +137,7 @@ def test_fixed_point_pruning_non_convergence_raises(tmp_path, monkeypatch):
 
     def _fake_search(query_fasta, target_fasta, work_dir, **kw):
         if "bal_prune_r" in str(work_dir):
-            return {"S_1"}  # persistent hit prevents convergence across all 4 rounds
+            return {"S_1"}  # the same hit every round, so a round eventually removes nothing
         return set()
 
     monkeypatch.setattr(split_mod, "run_mmseqs_search_hits", _fake_search)
