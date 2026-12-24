@@ -2,7 +2,7 @@
 
 [![AMPscan v3 CI](https://github.com/AdityaK0804/AMP-SCAN/actions/workflows/ci.yml/badge.svg)](https://github.com/AdityaK0804/AMP-SCAN/actions/workflows/ci.yml)
 [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/AdityaK0804/AMP-SCAN/blob/main/notebooks/AMPscan_v32_Colab_GPU_Training.ipynb)
-[![License: MIT](https://img.shields.io/badge/Code%20License-MIT-blue.svg)](LICENSE)
+[![License: Apache 2.0](https://img.shields.io/badge/Code%20License-Apache%202.0-blue.svg)](LICENSE)
 
 **AMPscan** is a homology-controlled, shortcut-audited AI/ML platform for **antimicrobial peptide (AMP) discovery (`5–100 aa`, canonical `AA20`)**, quantitative potency (`log10 MIC µM`), mammalian safety (`hemolysis` / `cytotoxicity`), sliding-window precursor protein scanning, and exhaustive `19 × L` in-silico peptide optimization.
 
@@ -147,10 +147,10 @@ AMPscan v3 curates **6 real open-access scientific databases** (`42,765` unique 
 | Database | Role | Exact Canonical Contribution | License |
 | :--- | :--- | :--- | :--- |
 | **DRAMP 4.0** (Figshare `27233508`) | Positives | **`13,620` Patent (`53.8%` of canonical positives)** + `8,624` General + `99` Expanded + `55` Stability + `32` Clinical (`5,909` unverified `Candidate AMP`s excluded) | CC BY 4.0 |
-| **GRAMPA** | Positives, Hard Negatives & MIC | `1,493` active AMPs (`<=31.6 µM`), `222` lab-inactive hard negatives (`>100 µM`), `4,366`-seq multi-species MIC regression | MIT / Open |
-| **CHAMP** | Multi-Task Safety | `7,253` curated experimental peptides (Hemolysis, Cytotoxicity, Combined Toxicity) | CC BY 4.0 |
+| **GRAMPA** | Positives, Hard Negatives & MIC | `1,493` active AMPs (`<=31.6 µM`), `222` lab-inactive hard negatives (`>100 µM`), `4,366`-seq multi-species MIC regression | Not confirmed |
+| **CHAMP** | Multi-Task Safety | `7,253` curated experimental peptides (Hemolysis, Cytotoxicity, Combined Toxicity) | Not confirmed |
 | **AMPlify** (Zenodo `7320306`) | Positives & Negatives | `1,186` AMPs + `4,004` balanced non-AMPs | CC BY 4.0 |
-| **amPEPpy** | Positives & Negatives | `215` AMPs + `1,434` length-proportional non-AMPs | Open |
+| **amPEPpy** | Positives & Negatives | `215` AMPs + `1,434` length-proportional non-AMPs | Not confirmed |
 | **UniProtKB / Swiss-Prot** | Cleaved Mature Negatives | `15,753` entries downloaded → **`11,781` unique sequences in canonical pool** (`72–74%` of final v3 negatives) | CC BY 4.0 |
 
 ### DRAMP Patent-Exclusion Ablation (`reports/v3_benchmark/PATENT_ABLATION_v3.md`)
@@ -314,5 +314,6 @@ pytest tests/ -v
 
 ## License & Citations
 
-- **Code:** MIT License ([`LICENSE`](LICENSE)).
-- **Datasets:** External sequence databases remain under their respective licenses (primarily **CC BY 4.0**). Full provenance and citations in [`data/LICENSE_NOTES.md`](data/LICENSE_NOTES.md).
+- **Code:** Apache-2.0 ([`LICENSE`](LICENSE)). Copyright 2026 Aditya Kumar and Sudheesh Singh. The earlier MIT notice is kept, see [`NOTICE`](NOTICE).
+- **Model weights and curated data:** Not covered by the code licence. See [`MODEL_AND_DATA_LICENSE.md`](MODEL_AND_DATA_LICENSE.md).
+- **Datasets:** External sequence databases remain under their respective terms, some of which are not yet confirmed. Full provenance and citations in [`data/LICENSE_NOTES.md`](data/LICENSE_NOTES.md).
