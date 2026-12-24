@@ -7,11 +7,11 @@ import {
   Plus,
   X,
   BookOpen,
+  Bookmark,
   Play,
   Check,
 } from "lucide-react";
 import Mark from "@/components/Mark";
-import { EXAMPLES } from "@/lib/sequence";
 
 type Entry = {
   label: string;
@@ -21,22 +21,24 @@ type Entry = {
   /** Absent on entries saved before sequences were wired up. */
   seq?: string;
 };
+const examples = [
+  { title: "Magainin-2", note: "Reading group · Check how the original paper names this peptide before citing it." },
+  { title: "LL-37", note: "Lab meeting · Add the source and figure number to the shared reading list." },
+];
+
 const storage = "ampscan.preview.journal.1";
-const sample = EXAMPLES[0];
 export default function Journal({
-  scope,
   status,
   onPlay,
   requestOpen,
 }: {
-  scope: boolean;
   status: string;
   onPlay: (label: string, note: string, seq?: string) => void;
   requestOpen: number;
 }) {
   const [entries, setEntries] = useState<Entry[]>([]);
+  const [example, setExample] = useState(0);
   const [page, setPage] = useState(0);
-  const [label, setLabel] = useState("");
   const [body, setBody] = useState("");
   const [seq, setSeq] = useState("");
   const [notice, setNotice] = useState("");
@@ -53,9 +55,9 @@ export default function Journal({
   const origin = useRef<{ id: number; x: number; y: number } | null>(null);
   const swiping = useRef(false);
   const modal = useRef<HTMLDialogElement>(null);
-  const input = useRef<HTMLInputElement>(null);
   const current = entries[page],
     latest = entries.length;
+  const historyStart = Math.max(0, Math.min(page - 1, latest - 3));
   useEffect(() => {
     try {
       const saved = JSON.parse(localStorage.getItem(storage) ?? "[]");
@@ -71,7 +73,10 @@ export default function Journal({
         )
       )
         throw Error();
-      setEntries(saved);
+      setEntries(saved.map(entry => ({
+        ...entry,
+        label: entry.label.replace(/^DEMO-(\d+)$/, "Entry $1"),
+      })));
       setPage(saved.length);
     } catch {
       setNotice("Could not read local history.");
@@ -80,7 +85,7 @@ export default function Journal({
   function open() {
     setPage(entries.length);
     modal.current?.showModal();
-    input.current?.focus({ preventScroll: true });
+    modal.current?.focus({ preventScroll: true });
   }
   useEffect(() => {
     if (requestOpen) modal.current?.showModal();
@@ -219,9 +224,10 @@ export default function Journal({
       await flight.finished.catch(() => {});
       flight.cancel();
       shell.remove();
-      dialog.classList.remove("shutting");
+
     }
     dialog.close();
+    dialog.classList.remove("shutting");
     closing.current = false;
     after?.();
   }
@@ -230,10 +236,10 @@ export default function Journal({
     // residues, and the API would read the whole line as a header.
     const cleaned = seq.trim();
     const record: Entry = {
-      label: label.trim() || "DEMO-" + String(latest + 1).padStart(2, "0"),
+      label: "Entry " + String(latest + 1).padStart(2, "0"),
       body,
       date: Date.now(),
-      view: scope ? "Microscope" : "Flask",
+      view: "Microscope",
       seq: cleaned,
     };
     const next = [...entries, record];
@@ -245,7 +251,6 @@ export default function Journal({
     }
     setEntries(next);
     setPage(latest);
-    setLabel("");
     setBody("");
     setSeq("");
     if (play) {
@@ -312,7 +317,9 @@ export default function Journal({
               <Plus size={16} />
               New entry
             </button>
-            <button aria-label="Close notebook" onClick={() => void close()}>
+            <button className="closeBook" aria-label="Close notebook" aria-keyshortcuts="Escape"
+              title="Close notebook (Esc)" onClick={() => void close()}>
+              <kbd aria-hidden="true">Esc</kbd>
               <X size={20} />
             </button>
           </div>
@@ -364,11 +371,14 @@ export default function Journal({
                 <BookOpen size={21} />
                 History
               </h2>
-              <p>Saved in this browser{page > 0 && " · Drag right to go back"}</p>
-              <div>
-                {!entries.length && <em>Your saved demos will appear here.</em>}
-                {entries
-                  .map((entry, i) => (
+              <p className="historyStatus" role="status">
+                {notice || (page > 0 ? "Drag right to go back" : "Saved in this browser")}
+              </p>
+              <div className="savedPages">
+                {!entries.length && <em>Your saved entries will appear here.</em>}
+                {entries.slice(historyStart, historyStart + 3).map((entry, offset) => {
+                  const i = historyStart + offset;
+                  return (
                     <button
                       key={i}
                       aria-current={page === i ? "page" : undefined}
@@ -377,22 +387,35 @@ export default function Journal({
                       <span>{String(i + 1).padStart(2, "0")}</span>
                       {entry.label}
                     </button>
-                  ))}
+                  );
+                })}
               </div>
-              <button disabled={!latest} onClick={() => go(latest - 1)}>
-                Latest saved entry ↗
-              </button>
+              {latest > 3 && (
+                <button className="lastSaved" onClick={() => go(latest - 1)}>
+                  Latest saved entry ↗
+                </button>
+              )}
+              <section className="noteSamples" aria-label="Examples">
+                <h3><Bookmark size={17} /> Examples</h3>
+                <section className="sampleTabs">
+                  {examples.map((item, i) => (
+                    <button key={item.title} aria-pressed={example === i}
+                      onClick={() => setExample(i)}>{item.title}</button>
+                  ))}
+                </section>
+                <p aria-live="polite">{examples[example].note}</p>
+              </section>
             </aside>
             <section className="leaf" key={page} ref={leaf}>
               <small>
                 {current
                   ? new Date(current.date).toLocaleString()
-                  : "New demo · " + (scope ? "Microscope" : "Flask")}
+                  : "Microscope"}
               </small>
               {current ? (
                 <>
                   <h2>{current.label}</h2>
-                  <p>{current.view} preview</p>
+                  <p>{current.view}</p>
                   {current.seq && <code className="entrySeq">{current.seq}</code>}
                   <blockquote>{current.body || "No notes added."}</blockquote>
                   <button
@@ -407,41 +430,21 @@ export default function Journal({
                 </>
               ) : (
                 <>
-                  <h2>Lab notes</h2>
-                  <label>
-                    Demo label
-                    <input
-                      ref={input}
-                      value={label}
-                      placeholder="DEMO-01"
-                      maxLength={36}
-                      onChange={(e) => setLabel(e.target.value)}
-                    />
-                  </label>
+                  <h2>New entry</h2>
                   <label>
                     Peptide sequence
                     <textarea
                       className="seqField"
                       value={seq}
                       spellCheck={false}
-                      placeholder="GIGKFLHSAKKFGKAFVGEIMNS"
+                      placeholder="Enter text here…"
                       maxLength={2000}
                       onChange={(e) => setSeq(e.target.value)}
                     />
                   </label>
                   <p className="seqHint">
                     5 to 100 standard amino acids, or one FASTA record. Leave it empty for the
-                    animation alone.{" "}
-                    <button
-                      type="button"
-                      className="linkAction"
-                      onClick={() => {
-                        setSeq(sample.seq);
-                        if (!label.trim()) setLabel(sample.name);
-                      }}
-                    >
-                      Use {sample.name}
-                    </button>
+                    animation alone.
                   </p>
                   <label>
                     Notes
@@ -467,10 +470,6 @@ export default function Journal({
               )}
               <span className="dragHint">← Drag or use the arrows →</span>
             </section>
-          </div>
-          <div className="journalLegend">
-            <span role="status">{notice || "Demo journal"}</span>
-            <span>Esc to close</span>
           </div>
         </div>
       </dialog>

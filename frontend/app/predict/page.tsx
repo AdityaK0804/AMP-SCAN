@@ -1,10 +1,10 @@
 "use client";
 
-import { Suspense, useEffect, useRef, useState } from "react";
-import { useSearchParams, useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
-import { FlaskConical, Microscope, ArrowDown, RotateCcw } from "lucide-react";
+import { ArrowDown, RotateCcw } from "lucide-react";
 import Journal from "./Journal";
 import Mark from "@/components/Mark";
 import { health } from "@/lib/reports";
@@ -13,10 +13,8 @@ import Readout, { type Outcome } from "./Readout";
 import { Tools, Apparatus } from "./Equipment";
 import "./theatre.css";
 
-function Theatre() {
-  const params = useSearchParams(),
-    router = useRouter();
-  const scope = params.get("view") !== "flask";
+export default function Theatre() {
+  const router = useRouter();
   const [light, setLight] = useState(true);
   const [pull, setPull] = useState(0);
   const [leaving, setLeaving] = useState(false);
@@ -37,22 +35,19 @@ function Theatre() {
         if (!active) return;
         setStatus(
           data.ready
-            ? "Service ready. Your sequence will be scored for real."
-            : "Service is up but no model is loaded, so sequences come back without a score.",
+            ? "Service ready"
+            : "Scoring unavailable. Notes save locally.",
         );
       })
       .catch(() => {
         if (active)
-          setStatus("Service unreachable. Notes still save; scoring needs the backend on port 8000.");
+          setStatus("Service offline. Notes save locally.");
       });
     router.prefetch("/");
     return () => {
       active = false;
     };
   }, [router]);
-  useEffect(() => {
-    setStage("idle");
-  }, [scope]);
   useEffect(() => {
     if (!leaving) return;
     const timer = setTimeout(() => router.push("/"), reduced() ? 0 : 570);
@@ -65,10 +60,10 @@ function Theatre() {
     if (stage !== "moving") return;
     const timer = setTimeout(
       () => setStage("finished"),
-      reduced() ? 0 : scope ? 3950 : 2400,
+      reduced() ? 0 : 3950,
     );
     return () => clearTimeout(timer);
-  }, [stage, scope]);
+  }, [stage]);
   /** Starts the instrument animation and, when a sequence came with the entry,
    *  scores it in parallel so the result is ready as the lens comes into focus. */
   function play(label: string, note: string, seq = "") {
@@ -106,7 +101,7 @@ function Theatre() {
     <main
       className={
         "theatre " +
-        (scope ? "scope " : "boiler ") +
+        "scope " +
         stage +
         (light ? " lit" : " dim") +
         (leaving ? " exiting" : "")
@@ -117,23 +112,7 @@ function Theatre() {
           <Mark />
           AMPscan
         </Link>
-        <nav>
-          <Link
-            href="/predict?view=flask"
-            aria-current={!scope ? "page" : undefined}
-          >
-            <FlaskConical size={17} />
-            Flask
-          </Link>
-          <Link
-            href="/predict?view=scope"
-            aria-current={scope ? "page" : undefined}
-          >
-            <Microscope size={17} />
-            Microscope
-          </Link>
-        </nav>
-        <span>Classify · Preview</span>
+        <span>Microscope</span>
       </header>
       <section className="stage">
         <Image
@@ -141,7 +120,7 @@ function Theatre() {
           priority
           fill
           sizes="100vw"
-          src={scope ? "/media/optics-wall.png" : "/media/wall.png"}
+          src="/media/optics-wall.png"
           alt=""
         />
         <div className="lighting" />
@@ -155,23 +134,22 @@ function Theatre() {
             <i key={n} />
           ))}
         </div>
-        <Tools scope={scope} />
+        <Tools scope />
         <div className="instrument">
-          <Apparatus scope={scope} moving={stage !== "idle"} />
+          <Apparatus scope moving={stage !== "idle"} />
           <button
             type="button"
             disabled={stage !== "idle"}
-            aria-label="Play instrument preview"
-            onClick={() => play("DEMO-01", "")}
+            aria-label="Look inside the microscope"
+            onClick={() => play("Inside the lens", "")}
           />
           <span className="pointerTag">
             <b>2</b>
-            {scope ? "Look inside" : "Heat the flask"}
+            Look inside
             <ArrowDown size={16} />
           </span>
         </div>
         <Journal
-          scope={scope}
           requestOpen={requestOpen}
           status={status}
           onPlay={play}
@@ -223,35 +201,33 @@ function Theatre() {
         </div>
         {stage !== "idle" && (
           <div className="reveal" aria-live="polite">
-            {scope && (
-              <div className="lens" aria-hidden="true">
-                {[0, 1, 2].map((layer) => (
-                  <div className={"depth depth" + layer} key={layer}>
-                    {Array.from({ length: 22 }, (_, i) => {
-                      const n = i + layer * 22;
-                      return (
-                        <i
-                          key={n}
-                          style={{
-                            left: 50 + 50 * Math.sin(n * 47.9) + "%",
-                            top: 50 + 50 * Math.cos(n * 7.4) + "%",
-                            width: 3 + ((n * 17) % 9) + "%",
-                            transform: "rotate(" + n * 43 + "deg)",
-                          }}
-                        />
-                      );
-                    })}
-                  </div>
-                ))}
-              </div>
-            )}
+            <div className="lens" aria-hidden="true">
+              {[0, 1, 2].map((layer) => (
+                <div className={"depth depth" + layer} key={layer}>
+                  {Array.from({ length: 22 }, (_, i) => {
+                    const n = i + layer * 22;
+                    return (
+                      <i
+                        key={n}
+                        style={{
+                          left: 50 + 50 * Math.sin(n * 47.9) + "%",
+                          top: 50 + 50 * Math.cos(n * 7.4) + "%",
+                          width: 3 + ((n * 17) % 9) + "%",
+                          transform: "rotate(" + n * 43 + "deg)",
+                        }}
+                      />
+                    );
+                  })}
+                </div>
+              ))}
+            </div>
             {stage === "finished" && (
               <div className={"demoSlip" + (outcome ? " withReadout" : "")}>
                 {outcome ? (
                   <Readout outcome={outcome} title={name} />
                 ) : (
                   <>
-                    <small>{scope ? "Microscope" : "Flask"} · Demo only</small>
+                    <small>Microscope</small>
                     <h2>{name}</h2>
                     {memo && <blockquote>{memo}</blockquote>}
                     <p>Illustrative animation. No sequence was submitted.</p>
@@ -278,12 +254,5 @@ function Theatre() {
         <Link href="/">Return home ↑</Link>
       </footer>
     </main>
-  );
-}
-export default function Page() {
-  return (
-    <Suspense>
-      <Theatre />
-    </Suspense>
   );
 }
