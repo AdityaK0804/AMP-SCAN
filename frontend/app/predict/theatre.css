@@ -926,14 +926,31 @@
 .notebook {
   margin: auto;
   background: transparent;
-  /* The entry form is taller than a short laptop window, so the open book
-     scrolls at every width. .notebook.shutting restores overflow for the
-     closing flight, which animates outside the dialog. */
+  /* The entry form can be taller than a short laptop window, so the book has to
+     be able to scroll. The scroll lives on .journalBody, not here: `margin: auto`
+     centring counts towards this element's scrollHeight, which made the dialog
+     report ~10px of overflow and draw a full-height scrollbar even when the pages
+     fitted with room to spare. Centring with flex instead keeps the margins out
+     of the measurement, and the inner page still scrolls when it genuinely needs
+     to. .notebook.shutting restores overflow for the closing flight, which
+     animates outside the dialog. */
   max-height: 96svh;
-  overflow: auto;
+  overflow: visible;
   width: min(880px, 94vw);
   max-width: none;
   color: #3d2b21;
+}
+.notebook[open] {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.notebook .journalBody {
+  max-height: 96svh;
+  overflow: auto;
+  /* Keep the page itself free of a visible track; it scrolls by wheel, touch,
+     keyboard and the existing page arrows. */
+  scrollbar-width: thin;
 }
 .notebook::backdrop {
   background: #09140fc2;
@@ -962,11 +979,16 @@
 .journalLegend {
   color: #fff6dc;
   font-size: 14px;
-  margin: 14px 0;
+  /* Fluid, because these margins decide whether the book fits. At a 768px-tall
+     window the fixed 14/28px versions made the spread 747px inside 737px of
+     room: ten pixels over, which is invisible to look at and still draws a
+     full-height scrollbar. They shrink with the viewport so the book fits on a
+     short laptop screen and keeps its spacing on a tall one. */
+  margin: clamp(7px, 1.4svh, 14px) 0;
 }
 .journalLegend {
   justify-content: space-between;
-  margin-top: 28px;
+  margin-top: clamp(12px, 2.6svh, 28px);
 }
 .journalBar button {
   padding: 10px;
