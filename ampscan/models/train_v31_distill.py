@@ -339,7 +339,27 @@ def run_v31_pipeline(
     # Fit OOF meta-learner & val_fit blender + val_fit calibrator (keeping val_cal 100% untouched!)
     z_oof3 = np.column_stack([prob_to_logit(oof_lgb), prob_to_logit(oof_esm), prob_to_logit(oof_fus)])
     meta_lr = LogisticRegression(C=0.5, solver="lbfgs", random_state=seed)
-    meta_lr.fit(z_oof3, y_tr)
+    if esm_adapter is not None:
+        # A LoRA adapter was already fine-tuned on tr_df, so train-set 3-fold OOF predictions
+        # from esm_head/fused_lgbm are in-sample with respect to the encoder and would cause
+        # meta_lr to severely overweight LoRA. Fit the 3-weight meta_lr on unseen val_fit instead.
+        print(
+            "[v3.1] Notice: --esm-adapter provided; fitting meta_lr on unseen val_fit "
+            "to avoid in-sample LoRA OOF leakage.",
+            flush=True,
+        )
+        z_va_fit_3 = np.column_stack(
+            [
+                prob_to_logit(lgbm_model.predict_proba(xb_va[val_fit_idx])[:, 1]),
+                prob_to_logit(esm_head.predict_proba(xe_va[val_fit_idx])[:, 1]),
+                prob_to_logit(fused_lgbm.predict_proba(xf_va[val_fit_idx])[:, 1]),
+            ]
+        )
+        meta_lr.fit(z_va_fit_3, y_va_fit)
+        meta_lr_fit_split = "val_fit_unseen_by_adapter"
+    else:
+        meta_lr.fit(z_oof3, y_tr)
+        meta_lr_fit_split = "train_3fold_oof"
 
     def _teacher_raw_probs(xb: np.ndarray, xe: np.ndarray, xf: np.ndarray, seqs: list[str]) -> tuple[np.ndarray, np.ndarray]:
         pl = lgbm_model.predict_proba(xb)[:, 1]
@@ -450,6 +470,7 @@ def run_v31_pipeline(
         "esm_model_key": esm_model,
         "esm_hf_id": resolve_esm2_name(esm_model),
         "esm_adapter_path": str(esm_adapter) if esm_adapter is not None else None,
+        "meta_lr_fit_split": meta_lr_fit_split,
         "esm_head_info": esm_info,
         "globular_ratio": globular_ratio,
         "n_distill_seqs": int(len(distill_df)),
