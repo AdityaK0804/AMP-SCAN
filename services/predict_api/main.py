@@ -1,323 +1,215 @@
-#!/usr/bin/env python3
-"""FastAPI inference for locked AMPscan models. No training. No internet."""
+"""AMPscan v3.1 FastAPI Inference & Peptide Design Service.
+
+Run from repository root:
+    uvicorn services.predict_api.main:app --host 0.0.0.0 --port 8000
+
+Endpoints:
+  GET  /health         — Service status, ONNX/C-kernel flags, available modes & heads
+  GET  /metrics        — Live verified v3.1 & v3.0 & Cohort 2b benchmark report JSON
+  POST /predict        — Single peptide scoring (fast | cascade | deep) + MIC + safety + SHAP
+  POST /predict-batch  — Vectorized batch scoring up to 2,000 peptides
+  POST /scan           — Sliding-window protein scanner with contiguous domain peak merging
+  POST /optimize       — Exhaustive 19*L in-silico mutagenesis + ranked 1-edit design suggestions
+  POST /explain        — Primary-model residue sensitivity heatmap + TreeSHAP biophysical drivers
+"""
 
 from __future__ import annotations
 
-from contextlib import asynccontextmanager
+import json
+import os
+from pathlib import Path
+from typing import Literal
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
-from locked_metrics import (
-    CALIBRATION_ECE,
-    COHORT_2B,
-    HOMOLOGY_TEST,
-    PLAIN_ENGLISH,
-    RANDOM_TEST,
-    SOURCES,
-)
-from features import featurize_many  # noqa: E402
-from scoring import (
-    BATCH_CAP,
-    CANONICAL,
-    MAP,
-    NEAREST_LEN_DELTA,
-    SCAN_MAX_LEN,
-    SCAN_MAX_WINDOWS,
-    SCAN_NOTE,
-    VERSION,
-    aac_preview_from_features,
-    get_artifacts,
-    get_train_index,
-    invalid_result,
-    normalize_aa,
-    predict_result,
-    preprocess,
-    scan_protein,
-    strip_fasta_one,
-)
-
-
-@asynccontextmanager
-async def lifespan(_app: FastAPI):
-    get_artifacts()
-    get_train_index()
-    yield
-
+from ampscan.constants import ROOT
+from ampscan.models.service import BATCH_MAX_SIZE, get_service
 
 app = FastAPI(
-    title="AMPscan API",
-    version=VERSION,
+    title="AMPscan v3.1 AI/ML API",
+    version="3.1.0",
     description=(
-        "AMP vs non-AMP scores from locked homology-split models. "
-        "Primary: Random Forest + Platt. Secondary: 1D-CNN + temperature. "
-        "Windowed /scan is not a protein-level AMP call. "
-        "v1 headline remains homology-test RF ROC-AUC 0.9515."
+        "Shortcut-free, homology-aware antimicrobial peptide screening, potency (MIC), "
+        "safety (hemolysis/cytotoxicity), protein scanning, and in-silico optimization API."
     ),
-    lifespan=lifespan,
 )
+
+_default_origins = "http://localhost:3000,http://127.0.0.1:3000"
+_cors_origins = [
+    o.strip()
+    for o in os.environ.get("AMPSCAN_CORS_ORIGINS", _default_origins).split(",")
+    if o.strip()
+]
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:3000",
-        "http://127.0.0.1:3000",
-        "http://localhost:3001",
-        "http://127.0.0.1:3001",
-        "https://ampscan.vercel.app",
-    ],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=_cors_origins,
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["Content-Type", "Accept", "Authorization"],
 )
 
 
-class SequenceIn(BaseModel):
-    sequence: str = Field(..., max_length=20_000, description="Raw letters or a small FASTA record")
-
-    model_config = {
-        "json_schema_extra": {"examples": [{"sequence": "GIGKFLHSAKKFGKAFVGEIMNS"}]}
-    }
+ModeType = Literal["fast", "cascade", "deep"]
+ObjectiveType = Literal["balanced", "maximize_amp", "reduce_toxicity"]
 
 
-class BatchItemIn(BaseModel):
-    id: str | None = Field(None, max_length=128, description="Caller id; auto-assigned if omitted")
-    sequence: str = Field(..., max_length=5_000)
-
-
-class BatchIn(BaseModel):
-    sequences: list[BatchItemIn] = Field(
-        ...,
-        min_length=1,
-        max_length=BATCH_CAP,
-        description=f"Peptides to score, cap {BATCH_CAP}",
+class PredictRequest(BaseModel):
+    sequence: str = Field(..., min_length=1, max_length=2000, description="Single peptide or 1-record FASTA.")
+    mode: ModeType = Field("cascade", description="fast (54k seq/s ONNX), cascade (auto Meta ESM-2), or deep.")
+    target_prior: float | None = Field(
+        None,
+        gt=0.0,
+        lt=1.0,
+        description="Optional Bayes prior-shift prevalence (e.g. 0.01 for 1:100 proteome triage).",
     )
-
-    model_config = {
-        "json_schema_extra": {
-            "examples": [
-                {
-                    "sequences": [
-                        {"id": "magainin-2", "sequence": "GIGKFLHSAKKFGKAFVGEIMNS"},
-                        {"id": "ll37", "sequence": "LLGDFFRKSKEKIGKEFKRIVQRIKDFLRNLVPRTES"},
-                    ]
-                }
-            ]
-        }
-    }
+    include_multitask: bool = Field(True, description="Include GRAMPA MIC potency and CHAMP safety heads.")
+    include_shap: bool = Field(False, description="Include top-8 TreeSHAP biophysical feature attributions.")
 
 
-class ScanIn(BaseModel):
-    sequence: str = Field(..., max_length=50_000, description="Protein or long peptide; first FASTA record only")
-    window: int = Field(25, ge=5, le=100, description="Window length (RF input range 5–100)")
-    step: int = Field(1, ge=1, le=100, description="Slide step in residues")
-
-    model_config = {
-        "json_schema_extra": {
-            "examples": [{"sequence": "MKTQRDGHSLGRWSLVLLLLGLVMPLAIIA", "window": 25, "step": 1}]
-        }
-    }
+class BatchItem(BaseModel):
+    id: str = Field("", max_length=200)
+    seq: str = Field(..., min_length=1, max_length=2000)
 
 
-def strip_display(raw: str) -> str:
-    return strip_fasta_one(raw).upper().translate(MAP)
+class BatchPredictRequest(BaseModel):
+    items: list[BatchItem] = Field(..., min_length=1, max_length=BATCH_MAX_SIZE)
+    mode: ModeType = Field("fast")
+    target_prior: float | None = Field(None, gt=0.0, lt=1.0)
+    include_multitask: bool = Field(False)
 
 
-def _score_valid_many(seqs: list[str]) -> list[dict]:
-    art = get_artifacts()
-    index = get_train_index()
-    X = featurize_many(seqs)
-    p_rf = art.rf_calibrated_many(seqs, features=X)
-    p_cnn = art.cnn_calibrated_many(seqs)
-    out = []
-    for i, (s, a, b) in enumerate(zip(seqs, p_rf, p_cnn)):
-        out.append(
-            predict_result(
-                s,
-                float(a),
-                float(b),
-                art.t_cnn,
-                index.nearest(s),
-                features_preview=aac_preview_from_features(s, X[i]),
-            )
-        )
-    return out
+class ScanRequest(BaseModel):
+    sequence: str = Field(..., min_length=5, max_length=10000, description="Full protein sequence or FASTA (<=5,000 aa).")
+    window: int = Field(25, ge=5, le=100)
+    step: int = Field(1, ge=1, le=100)
+    mode: ModeType = Field("fast")
+    peak_threshold: float = Field(0.50, ge=0.05, le=0.99)
+    target_prior: float | None = Field(None, gt=0.0, lt=1.0)
+
+
+class OptimizeRequest(BaseModel):
+    sequence: str = Field(..., min_length=5, max_length=2000, description="Wild-type canonical peptide (5-100 aa).")
+    objective: ObjectiveType = Field("balanced")
+    top_k: int = Field(10, ge=1, le=50)
+    target_prior: float | None = Field(None, gt=0.0, lt=1.0)
+
+
+class ExplainRequest(BaseModel):
+    sequence: str = Field(..., min_length=5, max_length=2000)
+    top_shap_k: int = Field(10, ge=1, le=30)
+    target_prior: float | None = Field(None, gt=0.0, lt=1.0)
+
+
+def _load_json_if_exists(path: Path) -> dict | None:
+    if path.exists():
+        return json.loads(path.read_text(encoding="utf-8"))
+    return None
 
 
 @app.get("/health")
 def health():
-    art = get_artifacts()
-    index = get_train_index()
-    return {
-        "ok": True,
-        "version": VERSION,
-        "device": art.device,
-        "models_loaded": {
-            "rf": art.rf_path,
-            "cnn": art.cnn_path,
-            "platt_a": art.platt_a,
-            "platt_b": art.platt_b,
-            "cnn_T": art.t_cnn,
-        },
-        "train_index": {"n": index.n, "path": index.path, "length_delta": NEAREST_LEN_DELTA},
-        "limits": {
-            "batch_cap": BATCH_CAP,
-            "scan_max_len": SCAN_MAX_LEN,
-            "scan_max_windows": SCAN_MAX_WINDOWS,
-            "peptide_len": [5, 100],
-        },
-        "endpoints": ["/health", "/metrics", "/predict", "/predict-batch", "/scan", "/explain"],
-        "offline": True,
-    }
+    return get_service().health()
 
 
 @app.get("/metrics")
 def metrics():
+    """Return live verified v3.1, v3.0, and data-split audit JSONs directly from reports/."""
+    v31 = _load_json_if_exists(ROOT / "reports" / "v31_benchmark" / "metrics_v31.json")
+    v30 = _load_json_if_exists(ROOT / "reports" / "v3_benchmark" / "metrics_v3.json")
+    splits = _load_json_if_exists(ROOT / "data" / "splits_v3" / "split_stats_v3.json")
     return {
-        "homology_test": HOMOLOGY_TEST,
-        "random_test": RANDOM_TEST,
-        "calibration_ece_homology_test": CALIBRATION_ECE,
-        "headline": {
-            "quote": 0.9515,
-            "model": "Random Forest, homology test ROC-AUC",
-            "do_not_quote": 0.9791,
-            "do_not_quote_note": "random-split RF ROC-AUC (leakage control)",
-        },
-        "cohort_2b": COHORT_2B,
-        "plain_english": PLAIN_ENGLISH,
-        "sources": SOURCES,
-        "recomputed": False,
+        "api_version": "3.1.0",
+        "v31_benchmark": v31,
+        "v30_intact_benchmark": v30,
+        "v3_split_audit": splits,
     }
 
 
 @app.post("/predict")
-def predict(body: SequenceIn):
-    seq, errors = preprocess(body.sequence)
-    if seq is None:
-        return invalid_result(strip_display(body.sequence), errors)
-    scored = _score_valid_many([seq])[0]
-    return scored
+def predict(req: PredictRequest):
+    svc = get_service()
+    if not svc.ready:
+        raise HTTPException(status_code=503, detail="Model artifacts missing; run ampscan-train-v31 first.")
+    return svc.predict_one(
+        raw_seq=req.sequence,
+        mode=req.mode,
+        target_prior=req.target_prior,
+        include_multitask=req.include_multitask,
+        include_shap=req.include_shap,
+    )
 
 
 @app.post("/predict-batch")
-def predict_batch(body: BatchIn):
-    """Batched locked RF+CNN. Same Platt / T as POST /predict. Cap 500."""
-    prepared: list[tuple[int, str, str | None, list[str]]] = []
-    valid_seqs: list[str] = []
-    valid_idx: list[int] = []
-    for i, item in enumerate(body.sequences):
-        item_id = item.id if item.id else f"item_{i + 1}"
-        seq, errors = preprocess(item.sequence)
-        if seq is None:
-            prepared.append((i, item_id, None, errors))
-        else:
-            prepared.append((i, item_id, seq, []))
-            valid_seqs.append(seq)
-            valid_idx.append(i)
-
-    scored_by_i: dict[int, dict] = {}
-    if valid_seqs:
-        for i, payload in zip(valid_idx, _score_valid_many(valid_seqs)):
-            scored_by_i[i] = payload
-
-    results = []
-    n_valid = 0
-    for i, item_id, seq, errors in prepared:
-        if seq is None:
-            row = invalid_result(strip_display(body.sequences[i].sequence), errors)
-        else:
-            row = dict(scored_by_i[i])
-            n_valid += 1
-        row["id"] = item_id
-        results.append(row)
-
-    return {
-        "version": VERSION,
-        "n": len(results),
-        "n_valid": n_valid,
-        "n_invalid": len(results) - n_valid,
-        "results": results,
-    }
+def predict_batch(req: BatchPredictRequest):
+    svc = get_service()
+    if not svc.ready:
+        raise HTTPException(status_code=503, detail="Model artifacts missing; run ampscan-train-v31 first.")
+    items = [{"id": it.id, "seq": it.seq} for it in req.items]
+    return svc.predict_batch(
+        items=items,
+        mode=req.mode,
+        target_prior=req.target_prior,
+        include_multitask=req.include_multitask,
+    )
 
 
 @app.post("/scan")
-def scan(body: ScanIn):
-    """Sliding locked-RF windows. Not a protein-level AMP call."""
-    s, errors = normalize_aa(body.sequence, first_record=True)
-    if errors:
-        return {
-            "valid": False,
-            "errors": errors,
-            "sequence_length": len(s),
-            "window": body.window,
-            "step": body.step,
-            "n_windows": 0,
-            "protein_level_call": False,
-            "note": SCAN_NOTE,
-            "windows": [],
-            "summary": None,
-        }
-    extra: list[str] = []
-    if len(s) > SCAN_MAX_LEN:
-        extra.append(f"length {len(s)} exceeds scan cap {SCAN_MAX_LEN} residues")
-    if len(s) < body.window:
-        extra.append(f"length {len(s)} is shorter than window {body.window}")
-    n_win = 0 if len(s) < body.window else (len(s) - body.window) // body.step + 1
-    if n_win > SCAN_MAX_WINDOWS:
-        extra.append(
-            f"this protein/window/step would produce {n_win} windows "
-            f"(cap {SCAN_MAX_WINDOWS}); increase step"
-        )
-    if extra:
-        return {
-            "valid": False,
-            "errors": extra,
-            "sequence_length": len(s),
-            "window": body.window,
-            "step": body.step,
-            "n_windows": n_win,
-            "protein_level_call": False,
-            "note": SCAN_NOTE,
-            "windows": [],
-            "summary": None,
-        }
-    art = get_artifacts()
-    return scan_protein(s, body.window, body.step, art)
+def scan(req: ScanRequest):
+    svc = get_service()
+    if not svc.ready:
+        raise HTTPException(status_code=503, detail="Model artifacts missing; run ampscan-train-v31 first.")
+    return svc.scan_protein(
+        raw_seq=req.sequence,
+        window=req.window,
+        step=req.step,
+        mode=req.mode,
+        peak_threshold=req.peak_threshold,
+        target_prior=req.target_prior,
+    )
+
+
+@app.post("/optimize")
+def optimize(req: OptimizeRequest):
+    svc = get_service()
+    if not svc.ready:
+        raise HTTPException(status_code=503, detail="Model artifacts missing; run ampscan-train-v31 first.")
+    return svc.optimize_peptide(
+        raw_seq=req.sequence,
+        objective=req.objective,
+        top_k=req.top_k,
+        target_prior=req.target_prior,
+    )
 
 
 @app.post("/explain")
-def explain(body: SequenceIn):
-    seq, errors = preprocess(body.sequence)
-    if seq is None:
-        return {
-            "method": "integrated_gradients_cnn",
-            "valid": False,
-            "errors": errors,
-            "residues": [],
-            "train_set_warning": False,
-            "matched_train_id": None,
-            "canonical_name": None,
-            "note": "Sequence failed validation; no attribution.",
-        }
-    art = get_artifacts()
-    ig = art.ig_vector(seq)
-    canon = CANONICAL.get(seq)
-    train_hit = get_train_index().exact.get(seq)
-    matched_id = canon[1] if canon else (train_hit[0] if train_hit else None)
+def explain(req: ExplainRequest):
+    """Primary-model-aligned residue mutational sensitivity heatmap + native TreeSHAP drivers."""
+    svc = get_service()
+    if not svc.ready:
+        raise HTTPException(status_code=503, detail="Model artifacts missing; run ampscan-train-v31 first.")
+    opt = svc.optimize_peptide(
+        raw_seq=req.sequence,
+        objective="balanced",
+        top_k=5,
+        target_prior=req.target_prior,
+    )
+    if not opt["valid"]:
+        return opt
+    from ampscan.features.biophysical import featurize_many
+
+    xb = featurize_many([opt["wild_type"]["seq"]])
     return {
-        "method": "integrated_gradients_cnn",
         "valid": True,
-        "errors": [],
-        "residues": [
-            {"pos": i + 1, "aa": aa, "ig": round(float(ig[i]), 6)}
-            for i, aa in enumerate(seq)
-        ],
-        "train_set_warning": bool(canon or train_hit),
-        "matched_train_id": matched_id,
-        "canonical_name": canon[0] if canon else None,
-        "note": (
-            "Explanations are model-dependent; canonical demos may be training sequences. "
-            "IG is the CNN AMP-logit attribution, not a wet-lab mechanism."
-        ),
+        "error": None,
+        "id": opt["id"],
+        "seq": opt["wild_type"]["seq"],
+        "length": opt["wild_type"]["length"],
+        "p_amp": opt["wild_type"]["p_amp"],
+        "attribution_method": "primary_model_in_silico_mutagenesis_and_treeshap",
+        "residue_sensitivity": opt["residue_sensitivity"],
+        "top_shap_drivers": svc.shap_drivers_one(xb[0], top_k=req.top_shap_k),
+        "physicochemical": opt["wild_type"]["physicochemical"],
     }

@@ -1,0 +1,104 @@
+{
+  "version": "v3.0",
+  "clustering_params": {
+    "tool": "mmseqs2",
+    "min_seq_id": 0.3,
+    "coverage": 0.8,
+    "cov_mode": 5,
+    "cov_mode_meaning": "shorter_sequence_coverage",
+    "cluster_mode": 1,
+    "cluster_mode_meaning": "connected_components",
+    "sensitivity": 7.5,
+    "seed": 42
+  },
+  "initial_canonical_pool": 42765,
+  "isolate_cohort2b_pos": true,
+  "cohort2b_pos_homologs_removed": 9571,
+  "mixed_clusters_quarantined": 170,
+  "mixed_sequences_quarantined": 4576,
+  "post_cluster_pruned": {
+    "val_vs_train": 539,
+    "test_vs_train": 350,
+    "test_vs_val": 155
+  },
+  "verified_zero_leakage_all_pairs": {
+    "val_vs_train_hits": 0,
+    "test_vs_train_hits": 0,
+    "test_vs_val_hits": 0
+  },
+  "unbalanced_pool_counts": {
+    "train": 20006,
+    "val": 3744,
+    "test": 3767
+  },
+  "splits": {
+    "train": {
+      "n": 11842,
+      "n_pos": 5921,
+      "n_neg": 5921,
+      "median_len_pos": 20.0,
+      "median_len_neg": 21.0,
+      "mean_len_pos": 26.31,
+      "mean_len_neg": 26.33,
+      "auc_minus_length": 0.4998,
+      "pos_starts_m_rate": 0.0853,
+      "neg_starts_m_rate": 0.0853,
+      "auc_minus_starts_m": 0.5,
+      "non_canonical_count": 0,
+      "neg_mature_fraction": 0.7402,
+      "n_unique_clusters": 6663
+    },
+    "val": {
+      "n": 2190,
+      "n_pos": 1095,
+      "n_neg": 1095,
+      "median_len_pos": 20.0,
+      "median_len_neg": 20.0,
+      "mean_len_pos": 24.16,
+      "mean_len_neg": 24.25,
+      "auc_minus_length": 0.5006,
+      "pos_starts_m_rate": 0.0676,
+      "neg_starts_m_rate": 0.0676,
+      "auc_minus_starts_m": 0.5,
+      "non_canonical_count": 0,
+      "neg_mature_fraction": 0.7215,
+      "n_unique_clusters": 1331
+    },
+    "test": {
+      "n": 2170,
+      "n_pos": 1085,
+      "n_neg": 1085,
+      "median_len_pos": 20.0,
+      "median_len_neg": 20.0,
+      "mean_len_pos": 26.41,
+      "mean_len_neg": 26.31,
+      "auc_minus_length": 0.4979,
+      "pos_starts_m_rate": 0.0848,
+      "neg_starts_m_rate": 0.0848,
+      "auc_minus_starts_m": 0.5,
+      "non_canonical_count": 0,
+      "neg_mature_fraction": 0.7327,
+      "n_unique_clusters": 1352
+    }
+  },
+  "auxiliary_splits": {
+    "mic_regression": {
+      "total": 4366,
+      "counts_by_split": {
+        "test": 1883,
+        "train": 1692,
+        "val": 791
+      },
+      "n_clusters": 1493
+    },
+    "toxicity": {
+      "total": 7253,
+      "counts_by_split": {
+        "train": 3020,
+        "test": 2937,
+        "val": 1296
+      },
+      "n_clusters": 2440
+    }
+  }
+}

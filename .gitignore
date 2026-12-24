@@ -1,12 +1,19 @@
 # --- local weights, dumps, caches (stay on disk; never delete) ---
-models/
+.venv/
+*.egg-info/
+/models/
 data/raw/
+data/raw_v3/
+data/processed_v3/
 data/processed/embeddings/
 data/processed/features/
 data/processed/cnn1d/
 data/processed/calibration/
 data/splits/mmseqs_tmp/
 data/splits/mmseqs/*.fasta
+data/splits_v3/mmseqs_tmp/
+data/splits_v3/*.fasta
+*.parquet
 archive/
 research/
 
@@ -22,6 +29,8 @@ research/
 *.ckpt
 *.h5
 *.pkl
+*.onnx
+*.so
 
 # secrets / env
 .env

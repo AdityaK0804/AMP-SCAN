@@ -1,184 +1,242 @@
-# AMPscan API v1.1 — Vercel contract
+# AMPscan v3.1 HTTP API Contract
 
-Base URL locally: `http://127.0.0.1:8000`  
-Production frontend origin: `https://ampscan.vercel.app` (CORS allow-listed).
+Base URL (local dev): `http://127.0.0.1:8000`  
+Launch command: `uvicorn services.predict_api.main:app --host 0.0.0.0 --port 8000`  
+CORS: Controlled via `AMPSCAN_CORS_ORIGINS` (comma-separated, defaults to `http://localhost:3000,http://127.0.0.1:3000`).
 
-Frozen weights. Same Platt JSON (`a=10.0847`, `b=-5.0839`). Same 425-D features.
-Do not treat extra JSON keys as breaking; ignore unknown fields.
+---
 
-Live schema: `GET /openapi.json`.
-
-## Limits
-
-| Limit | Value |
-| --- | --- |
-| Peptide length for `/predict` and `/predict-batch` | 5–100 |
-| Batch size | 500 |
-| Scan protein length | 5000 |
-| Scan windows | 2000 (increase `step` if over) |
-| Scan window | 5–100 (default 25) |
-| Alphabet | ACDEFGHIKLMNPQRSTVWXY after B/Z/U/O/J→X |
-
-## GET `/health`
-
+## 1. `GET /health`
+Returns live runtime readiness, acceleration status, and available AI capabilities.
 ```json
 {
-  "ok": true,
-  "version": "ampscan-api-1.1",
-  "device": "cpu",
-  "models_loaded": {"rf": "...", "cnn": "...", "platt_a": 10.08, "platt_b": -5.08, "cnn_T": 1.28},
-  "train_index": {"n": 14904, "path": "data/splits/train.fasta", "length_delta": 2},
-  "limits": {"batch_cap": 500, "scan_max_len": 5000, "scan_max_windows": 2000, "peptide_len": [5, 100]},
-  "endpoints": ["/health", "/metrics", "/predict", "/predict-batch", "/scan", "/explain"],
-  "offline": true
+  "status": "ok",
+  "version": "3.1.0",
+  "ready": true,
+  "c_fast_features_enabled": true,
+  "deep_loaded": false,
+  "multitask_available": true,
+  "supported_modes": ["fast", "cascade", "deep"],
+  "esm_backbone": "facebook/esm2_t12_35M_UR50D"
 }
 ```
 
-## GET `/metrics`
+---
 
-Existing keys unchanged (`homology_test`, `headline.quote = 0.9515`, `recomputed: false`).
+## 2. `GET /metrics`
+Returns verified benchmark JSON directly from `reports/v31_benchmark/metrics_v31.json`, `reports/v3_benchmark/metrics_v3.json`, and `data/splits_v3/split_stats_v3.json` (never stale hardcoded constants).
 
-**New key** `cohort_2b`:
+---
 
-```json
-{
-  "name": "Cohort 2b — length-matched DBAASP OOD",
-  "locked_headline_remains": 0.9515,
-  "ampscan_rf": {"roc_auc": 0.9030, "pr_auc": 0.9205, "accuracy_at_0.5": 0.6449, "ece_15": 0.2767},
-  "ranking": "…tie at ~0.90 ROC… Do not rank tools by accuracy at 0.5…",
-  "platt_transfer": "Platt … does not transfer (ECE 0.2767).",
-  "do_not_quote": {"value": 0.9935, "why": "length-confounded Cohort 2"}
-}
-```
+## 3. `POST /predict`
+Single peptide scoring with selectable speed/precision tier, optional Bayes prior-shift, Split Conformal uncertainty, Multi-Task Potency (`MIC`) + Safety (`Hemolysis`/`Cytotoxicity`), and optional TreeSHAP drivers.
 
-Do **not** display 0.9935 as a quality number. Do **not** rank 2b tools by accuracy.
-
-## POST `/predict`
-
-Request: `{ "sequence": "GIGKFLHSAKKFGKAFVGEIMNS" }`
-
-Success (length 5–100):
-
+**Request:**
 ```json
 {
   "sequence": "GIGKFLHSAKKFGKAFVGEIMNS",
+  "mode": "cascade",
+  "target_prior": null,
+  "include_multitask": true,
+  "include_shap": true
+}
+```
+
+**Response (valid):**
+```json
+{
+  "valid": true,
+  "error": null,
+  "id": "query_1",
+  "seq": "GIGKFLHSAKKFGKAFVGEIMNS",
   "length": 23,
-  "valid": true,
-  "errors": [],
-  "primary": {
-    "model": "rf_homology_platt",
-    "p_amp": 0.99,
-    "label": "AMP",
-    "calibrated": true,
-    "threshold": 0.5
+  "mode": "cascade",
+  "routed_to_deep": false,
+  "p_amp": 0.9612,
+  "label": "AMP",
+  "conformal_call": "AMP",
+  "conformal_alpha": 0.1,
+  "target_prior": null,
+  "physicochemical": {
+    "length": 23.0,
+    "net_charge_ph7": 3.04,
+    "charge_density": 0.1322,
+    "isoelectric_point": 10.0,
+    "gravy": 0.083,
+    "hydrophobic_moment_global": 0.521,
+    "hydrophobic_moment_max_w11": 0.641,
+    "boman_index": -0.23,
+    "aromatic_fraction": 0.1304,
+    "cys_count": 0.0
   },
-  "secondary": {"model": "cnn1d_T", "p_amp": 0.99, "temperature": 1.283257835158267, "calibrated": true},
-  "features_preview": {
-    "length": 23,
-    "net_charge_pH7": 3.0,
-    "GRAVY": 0.1,
-    "hydrophobic_moment": 0.5,
-    "aromatic_fraction": 0.1,
-    "aac_nonzero": {"K": 0.17}
+  "potency_mic": {
+    "min_log10_mic": 0.85,
+    "min_mic_uM": 7.08,
+    "log10_mic_e_coli": 1.05,
+    "mic_e_coli_uM": 11.22,
+    "log10_mic_s_aureus": 1.32,
+    "mic_s_aureus_uM": 20.89,
+    "log10_mic_p_aeruginosa": 1.48,
+    "mic_p_aeruginosa_uM": 30.20
   },
-  "nearest_train": {
-    "train_id": "POS_DRAMP_DRAMP02271",
-    "identity": 1.0,
-    "train_length": 23,
-    "train_label": "AMP",
-    "exact_match": true,
-    "note": "Exact match to a homology-train peptide. Score is train-set recall, not a held-out test case."
-  }
-}
-```
-
-Invalid (including length >100): `valid: false`, `primary: null`, `nearest_train: null`.
-If length >100 the error string points at `POST /scan`.
-
-`nearest_train.identity` is **ungapped identity** among train peptides with `|Δlength| ≤ 2`.
-It is **not** an MMseqs 30% cluster wall. Do not caption it as “<30% homology”.
-
-## POST `/predict-batch`
-
-Request:
-
-```json
-{
-  "sequences": [
-    {"id": "magainin-2", "sequence": "GIGKFLHSAKKFGKAFVGEIMNS"},
-    {"id": "too_short", "sequence": "ACDE"}
+  "safety": {
+    "p_hemolytic": 0.214,
+    "hemolysis_risk": "low",
+    "p_cytotoxic": 0.341,
+    "cytotoxicity_risk": "low",
+    "p_toxic_combined": 0.268,
+    "overall_safety_risk": "low"
+  },
+  "top_shap_drivers": [
+    { "feature": "muh_alpha_w11_max", "shap_value": 0.412, "feature_value": 0.641, "direction": "toward_AMP" }
   ]
 }
 ```
+> **Note on `conformal_call`:** One of `"AMP"`, `"non-AMP"`, or `"Uncertain"` (at miscoverage rate `conformal_alpha = 0.10`, meaning ~90% distribution-free coverage guarantee).
 
-`id` optional (defaults to `item_1` …). Cap 500; over cap → HTTP 422.
+---
 
-Response:
+## 4. `POST /predict-batch`
+Vectorized batch scoring for up to **2,000 peptides** per request.
 
+**Request:**
 ```json
 {
-  "version": "ampscan-api-1.1",
-  "n": 2,
-  "n_valid": 1,
-  "n_invalid": 1,
+  "items": [
+    { "id": "magainin2", "seq": "GIGKFLHSAKKFGKAFVGEIMNS" },
+    { "id": "control", "seq": "EDDDDEEEQQQQNNSSTTTT" }
+  ],
+  "mode": "fast",
+  "target_prior": null,
+  "include_multitask": false
+}
+```
+
+**Response:**
+```json
+{
+  "mode": "fast",
+  "n_total": 2,
+  "n_valid": 2,
+  "n_invalid": 0,
+  "routed_fraction": 0.0,
   "results": [
-    {"id": "magainin-2", "valid": true, "primary": {"p_amp": 0.99, "label": "AMP"}, "nearest_train": {}},
-    {"id": "too_short", "valid": false, "errors": ["length 4 is outside 5–100"], "primary": null}
+    { "id": "magainin2", "valid": true, "error": null, "seq": "...", "length": 23, "p_amp": 0.9612, "label": "AMP", "conformal_call": "AMP", "routed_to_deep": false }
   ]
 }
 ```
 
-Each `results[]` row is a `/predict` payload plus `id`. Mixed valid/invalid is OK.
-Use this for FASTA paste. Keep `/explain` per sequence (Captum is not batched).
+---
 
-## POST `/scan`
+## 5. `POST /scan`
+Sliding-window protein precursor scanner (up to **5,000 aa**, max **4,000 windows**) with automatic contiguous peak-domain merging.
 
-For chains longer than 100 aa (also legal for shorter peptides).
-
-Request: `{ "sequence": "...", "window": 25, "step": 1 }`
-
-Coordinates are **1-based inclusive**, same as `scripts/scan_protein.py`.
-First FASTA record only (does not concatenate multi-FASTA).
-
-Success:
-
+**Request:**
 ```json
 {
-  "valid": true,
-  "errors": [],
-  "sequence_length": 170,
+  "sequence": ">hCAP18\nMKTQRDGHSLGRWSLVLLLLGLVMPLAIIAQVLSYKEAVLRAIDGINQRSSDANLYRLLDLDPRPTMDGDPDTPKPVSFTVKETVCPRTTQQSPEDCDFKKDGLVKRCMGTVTLNQARGSFDISCDKDNKRFALLGDFFRKSKEKIGKEFKRIVQRIKDFLRNLVPRTES",
   "window": 25,
   "step": 1,
-  "n_windows": 146,
-  "protein_level_call": false,
-  "note": "Window scores from the locked RF. This is not a protein-level AMP call.",
-  "windows": [{"start": 1, "end": 25, "seq": "MKTQR...", "p_amp": 0.12, "label": "non-AMP"}],
-  "summary": {
-    "max_p_amp": 0.99,
-    "max_start": 134,
-    "max_end": 158,
-    "n_windows_ge_0.5": 20,
-    "n_windows_ge_0.9": 8
-  }
+  "mode": "fast",
+  "peak_threshold": 0.50,
+  "target_prior": null
 }
 ```
 
-UI must show `protein_level_call: false` / the `note`. Do not collapse windows into “this protein is AMP”.
-
-## POST `/explain`
-
-Unchanged: `{ "sequence": "..." }` → residue IG vector + canonical-train banner for magainin-2 / LL-37 / melittin.
-
-## Scoring (do not reimplement on Vercel)
-
+**Response:**
+```json
+{
+  "valid": true,
+  "error": null,
+  "protein_id": "hCAP18",
+  "protein_length": 170,
+  "window": 25,
+  "step": 1,
+  "mode": "fast",
+  "protein_level_call": false,
+  "peak_threshold": 0.5,
+  "n_windows": 146,
+  "n_peaks": 1,
+  "top_window": { "start": 135, "end": 159, "seq": "...", "p_amp": 0.96 },
+  "peaks": [
+    {
+      "domain_start": 133,
+      "domain_end": 170,
+      "domain_length": 38,
+      "n_windows": 14,
+      "max_p_amp": 0.96,
+      "mean_p_amp": 0.89,
+      "peak_window_start": 135,
+      "peak_window_end": 159,
+      "peak_window_seq": "..."
+    }
+  ],
+  "windows": [
+    { "start": 1, "end": 25, "seq": "...", "p_amp": 0.04 }
+  ]
+}
 ```
-p_rf_cal = sigmoid(a * p_rf_raw + b)     # a, b from homology_rf_platt.json
-p_cnn_cal = sigmoid(logit / T)           # T from homology_cnn_temperature.json
-label = AMP if p_rf_cal >= 0.5 else non-AMP
+
+---
+
+## 6. `POST /optimize`
+Exhaustive in-silico single-residue mutagenesis (`19 × L` mutants scored in milliseconds) + multi-objective candidate design.
+
+**Request:**
+```json
+{
+  "sequence": "GIGKFLHSAKKFGKAFVGEIMNS",
+  "objective": "balanced",
+  "top_k": 10,
+  "target_prior": null
+}
+```
+- `objective`: `"balanced"` | `"maximize_amp"` | `"reduce_toxicity"`
+
+**Response:**
+```json
+{
+  "valid": true,
+  "error": null,
+  "id": "query_1",
+  "wild_type": { "seq": "...", "length": 23, "p_amp": 0.96, "physicochemical": {}, "safety": {}, "potency_mic": {} },
+  "objective": "balanced",
+  "n_mutants_screened": 437,
+  "residue_sensitivity": [
+    { "pos1": 1, "aa": "G", "importance": 0.012, "alanine_scan_delta": 0.008, "min_mutant_p": 0.91, "max_mutant_p": 0.98, "best_substitution": "G1K", "best_sub_delta": 0.02 }
+  ],
+  "suggestions": [
+    {
+      "mutation": "E19K",
+      "pos1": 19,
+      "orig": "E",
+      "alt": "K",
+      "seq": "...",
+      "p_amp": 0.985,
+      "delta_p_amp": 0.025,
+      "delta_charge_ph7": 2.0,
+      "delta_gravy": -0.02,
+      "delta_muh_11": 0.04,
+      "objective_score": 0.91,
+      "safety": {},
+      "potency_mic": {},
+      "delta_p_hemolytic": -0.03,
+      "delta_log10_mic_e_coli": -0.12
+    }
+  ]
+}
 ```
 
-The 0.5 cut was fit on Cohort 1. On Cohort 2b it over-calls AMP (ECE 0.2767); ranking still holds.
+---
 
-## Out of scope
+## 7. `POST /explain`
+Primary-model-aligned residue mutational sensitivity heatmap + TreeSHAP biophysical feature attributions.
 
-No TSI, no pathogen radar, no DBAASP multi-task heads, no live retraining.
+**Request:**
+```json
+{
+  "sequence": "GIGKFLHSAKKFGKAFVGEIMNS",
+  "top_shap_k": 10,
+  "target_prior": null
+}
+```

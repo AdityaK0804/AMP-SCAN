@@ -1,0 +1,61 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ampscan"
+version = "3.0.0-alpha.1"
+description = "Homology-aware, shortcut-free AI/ML platform for antimicrobial peptide discovery, potency, and safety prediction."
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.10"
+dependencies = [
+    "numpy>=1.26",
+    "pandas>=2.2",
+    "scipy>=1.12",
+    "scikit-learn>=1.5",
+    "joblib>=1.4",
+    "requests>=2.31",
+    "openpyxl>=3.1",
+    "pyarrow>=15.0",
+    "pydantic>=2.7",
+]
+
+[project.optional-dependencies]
+gbdt = [
+    "lightgbm>=4.3",
+    "catboost>=1.2",
+    "xgboost>=2.0",
+    "shap>=0.45",
+]
+dl = [
+    "torch>=2.2",
+    "transformers>=4.44",
+    "peft>=0.12",
+    "captum>=0.7",
+]
+api = [
+    "fastapi>=0.111",
+    "uvicorn[standard]>=0.30",
+    "httpx>=0.27",
+]
+dev = [
+    "pytest>=8.2",
+    "ruff>=0.6",
+]
+
+[project.scripts]
+ampscan = "ampscan.cli:main"
+ampscan-download = "ampscan.data.download:main"
+ampscan-build-v3 = "ampscan.data.pipeline:main"
+ampscan-train-v3 = "ampscan.models.train_v3:main"
+ampscan-train-v31 = "ampscan.models.train_v31_distill:main"
+ampscan-train-esm2-lora = "ampscan.models.train_esm2_lora:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["ampscan*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

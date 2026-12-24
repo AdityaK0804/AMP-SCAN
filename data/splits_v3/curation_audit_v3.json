@@ -1,0 +1,205 @@
+{
+  "alphabet": "strict_AA20_no_X",
+  "length_range": [
+    5,
+    100
+  ],
+  "n_pos_canonical": 25324,
+  "n_neg_canonical": 17441,
+  "n_total_canonical": 42765,
+  "n_cross_class_exact_conflicts_quarantined": 735,
+  "n_non_canonical_archived": 3623,
+  "pos_median_length": 20.0,
+  "neg_median_length": 35.0,
+  "pos_starts_m_rate": 0.0933,
+  "neg_starts_m_rate": 0.1671,
+  "neg_mature_count": 12003,
+  "neg_mature_starts_m_rate": 0.0118,
+  "pos_by_primary_source": {
+    "dramp4_patent": 13620,
+    "dramp4_general": 8624,
+    "grampa_active_mic": 1493,
+    "amplify_amp": 1186,
+    "ampeppy_amp": 215,
+    "dramp4_expanded": 99,
+    "dramp4_stability": 55,
+    "dramp4_clinical": 32
+  },
+  "neg_by_primary_source": {
+    "uniprot_ft_propep": 5465,
+    "amplify_non_amp_balanced": 4004,
+    "uniprot_ft_peptide": 2674,
+    "uniprot_ft_chain_signal": 2325,
+    "ampeppy_non_amp_proplen": 1434,
+    "uniprot_ft_init_met_short": 895,
+    "uniprot_ft_transit_short": 422,
+    "grampa_inactive_hard_neg": 222
+  },
+  "source_ingestion_stats": {
+    "dramp4_clinical": {
+      "raw_in": 96,
+      "non_canonical_aa": 5,
+      "contains_d_aa_or_lowercase": 36,
+      "ok": 37,
+      "unique_added": 35,
+      "empty": 17,
+      "dedup_merged": 2,
+      "out_of_length_range": 1
+    },
+    "dramp4_stability": {
+      "raw_in": 110,
+      "ok": 77,
+      "unique_added": 55,
+      "dedup_merged": 22,
+      "contains_d_aa_or_lowercase": 32,
+      "non_canonical_aa": 1
+    },
+    "dramp4_general": {
+      "raw_in": 11612,
+      "ok": 9485,
+      "unique_added": 9070,
+      "non_canonical_aa": 1307,
+      "dedup_merged": 415,
+      "out_of_length_range": 133,
+      "empty": 2,
+      "contains_d_aa_or_lowercase": 685
+    },
+    "dramp4_expanded": {
+      "raw_in": 179,
+      "ok": 166,
+      "dedup_merged": 67,
+      "unique_added": 99,
+      "out_of_length_range": 9,
+      "non_canonical_aa": 3,
+      "contains_d_aa_or_lowercase": 1
+    },
+    "dramp4_specific_stapled": {
+      "raw_in": 377,
+      "non_canonical_aa": 375,
+      "contains_d_aa_or_lowercase": 2
+    },
+    "dramp4_patent": {
+      "raw_in": 17886,
+      "non_canonical_aa": 1102,
+      "ok": 16605,
+      "dedup_merged": 2624,
+      "unique_added": 13981,
+      "out_of_length_range": 116,
+      "contains_d_aa_or_lowercase": 63
+    },
+    "grampa_active_mic": {
+      "raw_in": 3530,
+      "ok": 3530,
+      "unique_added": 1363,
+      "dedup_merged": 2167
+    },
+    "grampa_inactive_hard_neg": {
+      "raw_in": 311,
+      "ok": 311,
+      "unique_added": 311
+    },
+    "amplify_amp": {
+      "raw_in": 4173,
+      "ok": 4100,
+      "dedup_merged": 2856,
+      "unique_added": 1244,
+      "out_of_length_range": 73
+    },
+    "amplify_non_amp_balanced": {
+      "raw_in": 4173,
+      "ok": 4099,
+      "unique_added": 4099,
+      "out_of_length_range": 74
+    },
+    "ampeppy_amp": {
+      "raw_in": 3268,
+      "ok": 2962,
+      "dedup_merged": 2750,
+      "out_of_length_range": 306,
+      "unique_added": 212
+    },
+    "ampeppy_non_amp_proplen": {
+      "raw_in": 3268,
+      "out_of_length_range": 303,
+      "ok": 2965,
+      "dedup_merged": 1116,
+      "unique_added": 1849
+    },
+    "uniprot_ft_chain_signal": {
+      "raw_in": 2720,
+      "ok": 2718,
+      "unique_added": 2356,
+      "dedup_merged": 362,
+      "non_canonical_aa": 2
+    },
+    "uniprot_ft_init_met_short": {
+      "raw_in": 1327,
+      "ok": 1322,
+      "unique_added": 998,
+      "non_canonical_aa": 5,
+      "dedup_merged": 324
+    },
+    "uniprot_ft_peptide": {
+      "raw_in": 4386,
+      "ok": 4385,
+      "unique_added": 2676,
+      "dedup_merged": 1709,
+      "non_canonical_aa": 1
+    },
+    "uniprot_ft_propep": {
+      "raw_in": 6848,
+      "ok": 6845,
+      "unique_added": 5465,
+      "dedup_merged": 1380,
+      "non_canonical_aa": 3
+    },
+    "uniprot_ft_transit_short": {
+      "raw_in": 472,
+      "ok": 472,
+      "unique_added": 422,
+      "dedup_merged": 50
+    }
+  },
+  "auxiliary_tasks": {
+    "mic_regression": {
+      "n_unique_canonical_unmodified_seqs": 4366,
+      "n_total_canonical_unmodified_assays": 28781,
+      "species_columns": [
+        "log10_mic_b_subtilis",
+        "log10_mic_c_albicans",
+        "log10_mic_e_coli",
+        "log10_mic_p_aeruginosa",
+        "log10_mic_s_aureus",
+        "log10_mic_s_epidermidis"
+      ],
+      "per_species_counts": {
+        "log10_mic_b_subtilis": 969,
+        "log10_mic_c_albicans": 1218,
+        "log10_mic_e_coli": 3283,
+        "log10_mic_p_aeruginosa": 1599,
+        "log10_mic_s_aureus": 2872,
+        "log10_mic_s_epidermidis": 498
+      }
+    },
+    "toxicity_classification": {
+      "n_unique_canonical_seqs": 7253,
+      "label_counts": {
+        "combined_toxicity": {
+          "pos": 2395,
+          "neg": 3109,
+          "conflicts_dropped": 0
+        },
+        "hemolysis": {
+          "pos": 1388,
+          "neg": 2404,
+          "conflicts_dropped": 0
+        },
+        "cytotoxicity": {
+          "pos": 1278,
+          "neg": 639,
+          "conflicts_dropped": 0
+        }
+      }
+    }
+  }
+}

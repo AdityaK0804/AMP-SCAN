@@ -1,0 +1,31 @@
+name: AMPscan v3 CI
+
+on:
+  push:
+    branches: [main, "feat/**"]
+  pull_request:
+    branches: [main]
+
+jobs:
+  python-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Compile OpenMP C biophysical feature kernel
+        run: |
+          gcc -O3 -fopenmp -shared -fPIC -o ampscan/features/_fast_bio.so ampscan/features/_fast_bio.c -lm
+
+      - name: Install AMPscan v3 dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install --extra-index-url https://download.pytorch.org/whl/cpu \
+            -e ".[gbdt,api,dev]" torch transformers peft onnx onnxruntime
+
+      - name: Run v3 unit, data-integrity, and weight-free API tests
+        run: |
+          pytest tests/test_v3_data_pipeline.py tests/test_v3_models.py tests/test_v3_api_and_cli.py -v
