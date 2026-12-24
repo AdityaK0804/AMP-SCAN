@@ -21,7 +21,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     const stored = window.localStorage.getItem(KEY);
-    const next: Mode = stored === "light" ? "light" : "dark";
+    const next: Mode = stored === "dark" ? "dark" : "light";
     setModeState(next);
     applyTheme(next);
     document.documentElement.classList.remove("reduce-motion");

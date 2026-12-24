@@ -1,0 +1,549 @@
+.studio {
+  --ink: #372421;
+  --accent: #9d3723;
+  --desk: #eac99f;
+  --glow: #fff5dc;
+  --rule: #43230e33;
+  min-height: 100svh;
+  color-scheme: light;
+  color: var(--ink);
+  display: flex;
+  flex-direction: column;
+  background:
+    radial-gradient(ellipse at 25% 25%, var(--glow), transparent 75%),
+    var(--desk);
+  font:
+    500 16px/1.5 "Archivo Variable",
+    sans-serif;
+  overflow: clip;
+}
+.studio.bench {
+  --ink: #f5ebcb;
+  --desk: #102820;
+  --glow: #346450;
+  --accent: #a1391b;
+  --rule: #fff3;
+}
+.studio.slide {
+  --ink: #fff1db;
+  --desk: #281f2b;
+  --glow: #863e45;
+  --accent: #883441;
+  --rule: #fff3;
+}
+.studio header,
+.studio footer,
+.studio nav,
+.studio header a,
+.studio button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.studio header,
+.studio footer {
+  justify-content: space-between;
+  margin: 0 5%;
+  padding: 20px 0;
+  border-bottom: 1px solid var(--rule);
+  font-size: 14px;
+}
+.studio .studioLogo {
+  font-weight: 700;
+  font-size: 24px;
+  letter-spacing: -1px;
+}
+.studio nav {
+  background: #ffffff20;
+  border: 1px solid var(--rule);
+  border-radius: 36px;
+  padding: 5px;
+  gap: 0;
+}
+.studio nav a {
+  border-radius: 30px;
+  padding: 10px 19px;
+}
+.studio nav a[aria-current] {
+  background: #fffaea;
+  color: #342424;
+  box-shadow: 0 2px 7px #0001;
+}
+.studio main {
+  display: grid;
+  place-items: center;
+  flex: 1;
+  padding: 60px 5%;
+  position: relative;
+  isolation: isolate;
+}
+.studio main:before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  opacity: 0.2;
+  mask-image: linear-gradient(90deg, black, transparent);
+  background: repeating-linear-gradient(
+    2deg,
+    #88541450 0 1px,
+    transparent 1px 7px
+  );
+}
+.bench main:before {
+  background:
+    linear-gradient(#fff4 1px, transparent 1px),
+    linear-gradient(90deg, #fff4 1px, transparent 1px);
+  background-size: 40px 40px;
+}
+.slide main:before {
+  background: radial-gradient(#fff7 1px, transparent 1px) 0 0/14px 14px;
+}
+.studio footer {
+  border-top: 1px solid var(--rule);
+  font-size: 13px;
+  border-bottom: 0;
+}
+.desk {
+  width: min(1080px, 100%);
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: center;
+  gap: 6%;
+  perspective: 1500px;
+}
+.prop {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  perspective: 1400px;
+  transition: transform 0.55s;
+}
+.closed .prop:hover {
+  transform: translateY(-8px) rotate(2deg);
+}
+.studio .hotspot {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  cursor: pointer;
+  width: 100%;
+  border-radius: 25px;
+}
+.studio .hotspot:focus-visible {
+  outline: 3px dashed currentColor;
+  outline-offset: 6px;
+}
+.instructions {
+  max-width: 440px;
+  animation: lift 0.55s;
+}
+.studio h1,
+.studio h2,
+.studio label,
+.journal strong {
+  font:
+    450 clamp(50px, 6vw, 92px)/1 "Fraunces Variable",
+    Georgia,
+    serif;
+  letter-spacing: -0.055em;
+}
+.studio h2,
+.studio label {
+  display: block;
+  font-size: clamp(30px, 3vw, 43px);
+}
+.instructions p {
+  max-width: 35ch;
+  line-height: 1.65;
+  margin: 24px 0 30px;
+  font-size: 18px;
+}
+.studio .enter {
+  font-size: 15px;
+  background: var(--accent);
+  color: #fff9e9;
+  padding: 15px 24px;
+  border-radius: 40px;
+  gap: 14px;
+  transition:
+    transform 0.2s,
+    box-shadow 0.2s;
+  box-shadow: 0 6px 16px #43131420;
+}
+.bench .instructions .enter,
+.slide .instructions .enter {
+  background: #ffcc88;
+  color: #341c12;
+}
+.studio .enter:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 9px 18px #1c0b0933;
+}
+.studio .enter:active {
+  transform: scale(0.97);
+}
+.journal {
+  position: relative;
+  width: 72%;
+  aspect-ratio: 0.74;
+  transform: rotate(-9deg);
+  transition: transform 0.7s;
+  box-shadow: 12px 28px 30px #63330d55;
+  border-radius: 12px;
+}
+.leaves,
+.leather {
+  position: absolute;
+  inset: 0;
+  border-radius: 7px 16px 16px 7px;
+}
+.leaves {
+  background: repeating-linear-gradient(#e0be8f 0 1px, #fdf2ce 2px 4px);
+  transform: translate(4px, 12px);
+  border-bottom: 6px solid #4a1a13;
+}
+.leather {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 13% 6%;
+  background:
+    linear-gradient(90deg, #522018, #903623 3%, #5e2118 6%, transparent 8%),
+    radial-gradient(#ffffff12 0.7px, transparent 0.8px) 0 0/3px 3px,
+    linear-gradient(140deg, #b04d2c, #69221c);
+  box-shadow:
+    inset 1px 2px 4px #ffe0ac88,
+    inset -2px -2px 6px #310700;
+  outline: 1px solid #edc58a8c;
+  outline-offset: -14px;
+  color: #f5d19a;
+  transform-origin: left;
+  transition: transform 0.75s;
+  backface-visibility: hidden;
+}
+.leather small {
+  letter-spacing: 0.23em;
+  font-size: clamp(9px, 1vw, 13px);
+}
+.engraving {
+  width: 90%;
+  margin-block: auto;
+}
+.journal strong {
+  font-size: clamp(24px, 3.4vw, 48px);
+  font-style: italic;
+}
+.journal span {
+  font-size: 12px;
+  margin-top: 14px;
+}
+.book:not(.closed) .journal {
+  transform: rotate(-3deg) translateX(9%);
+  width: 84%;
+}
+.book:not(.closed) .leather {
+  transform: rotateY(-25deg);
+}
+.book.busy .leather {
+  animation: pageflip 1.7s both;
+}
+.book .bookmark {
+  position: absolute;
+  right: 16%;
+  top: 100%;
+  width: 7%;
+  height: 13%;
+  background: #8c2118;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 70%, 0 100%);
+}
+@keyframes pageflip {
+  50% {
+    transform: rotateY(-140deg);
+  }
+}
+.vessel {
+  width: 100%;
+  filter: drop-shadow(0 25px 30px #00170c66);
+}
+.fluid {
+  animation: stir 5s ease-in-out infinite alternate;
+}
+.fizz {
+  animation: bubble 3s infinite linear;
+}
+.busy .fizz {
+  animation-duration: 0.8s;
+}
+.busy .heater {
+  fill: #fff69b;
+  filter: drop-shadow(0 0 12px #ff832e);
+}
+.busy .fluid {
+  animation-duration: 0.4s;
+}
+@keyframes stir {
+  to {
+    transform: translate(-55px, -8px);
+  }
+}
+@keyframes bubble {
+  to {
+    transform: translateY(-140px);
+    opacity: 0;
+  }
+}
+.mount {
+  background: linear-gradient(125deg, #fff3d2, #c59f8c);
+  width: 92%;
+  aspect-ratio: 1.26;
+  border-radius: 14px;
+  padding: 9% 7%;
+  box-shadow:
+    0 5px #905d53,
+    0 30px 48px #12061888;
+  position: relative;
+  transform: rotate(8deg);
+  transition: transform 0.55s;
+  color: #391c29;
+}
+.slide:not(.closed) .mount {
+  transform: rotate(-4deg);
+}
+.mount span,
+.mount b {
+  position: absolute;
+  bottom: 3%;
+  font:
+    600 13px Consolas,
+    monospace;
+}
+.mount b {
+  right: 8%;
+}
+.aperture {
+  position: relative;
+  overflow: hidden;
+  background: radial-gradient(ellipse, #803646, #251325);
+  height: 100%;
+  border-radius: 6px;
+  box-shadow: inset 0 2px 10px #250e1a;
+}
+.aperture i {
+  position: absolute;
+  border-radius: 100%;
+  aspect-ratio: 1;
+  background: radial-gradient(circle at 40% 35%, #ffc16e, #ca514d 60%, #edacc2);
+  box-shadow: 0 0 12px #f56872;
+  animation: drift 6s infinite alternate ease-in-out;
+}
+.aperture i:nth-child(odd) {
+  filter: hue-rotate(300deg);
+}
+.busy .aperture:after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, #fff7beaa, transparent);
+  animation: scanFilm 1.7s both;
+}
+@keyframes scanFilm {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
+@keyframes drift {
+  to {
+    transform: translate(12px, -14px) scale(0.84);
+  }
+}
+.paper {
+  position: relative;
+  background: #fffbed;
+  color: #342622;
+  padding: clamp(26px, 3.2vw, 50px);
+  border-radius: 5px 15px 15px 5px;
+  box-shadow:
+    0 3px #d8c8a5,
+    0 6px #f8e7c7,
+    0 24px 50px #1b090732;
+  transform-origin: left;
+  animation: unfold 0.55s;
+  min-width: 0;
+}
+@keyframes unfold {
+  from {
+    transform: rotateY(-85deg);
+    opacity: 0;
+  }
+}
+.paper .return {
+  font-size: 13px;
+  margin-bottom: 24px;
+  color: #6e5241;
+}
+.paper textarea {
+  width: 100%;
+  height: 165px;
+  display: block;
+  margin: 20px 0 10px;
+  font:
+    17px/32px Georgia,
+    serif;
+  background: repeating-linear-gradient(
+    transparent 0 31px,
+    #bead9177 31px 32px
+  );
+  border: 0;
+  resize: none;
+  outline: none;
+  color: #372421;
+}
+.paper textarea:focus {
+  box-shadow: -3px 0 #b9583a;
+  padding-left: 9px;
+}
+.paper textarea::placeholder {
+  color: #806855;
+  font-style: italic;
+}
+.marginNote {
+  font-size: 13px;
+  color: #725747;
+  margin-bottom: 24px;
+}
+.develop {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  align-content: center;
+  gap: 26px;
+  min-height: 320px;
+}
+.develop div {
+  width: 80%;
+  background: var(--accent);
+  height: 4px;
+  transform-origin: left;
+  animation: loadPaper 1.8s ease-out both;
+}
+@keyframes loadPaper {
+  from {
+    transform: scaleX(0);
+  }
+}
+.printout {
+  animation: lift 0.5s;
+}
+@keyframes lift {
+  from {
+    opacity: 0;
+    transform: translateY(22px);
+  }
+}
+.printout h2 {
+  margin: 15px 0;
+}
+.printout blockquote {
+  font-family: Georgia, serif;
+  font-style: italic;
+  overflow-wrap: anywhere;
+  max-height: 105px;
+  overflow: auto;
+}
+.printout table {
+  width: 100%;
+  margin: 20px 0 26px;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.printout th,
+.printout td {
+  text-align: right;
+  padding: 12px 0;
+  border-bottom: 1px solid #d0bfa5;
+}
+.printout th:first-child {
+  text-align: left;
+}
+@media (max-width: 780px) {
+  .studio header {
+    flex-wrap: wrap;
+    padding-block: 12px;
+  }
+  .studio nav {
+    order: 3;
+    width: 100%;
+    justify-content: space-between;
+  }
+  .studio nav a {
+    gap: 5px;
+    padding: 9px 8px;
+    font-size: 12px;
+  }
+  .studio .studioLogo {
+    font-size: 19px;
+  }
+  .studio main {
+    padding: 35px 5%;
+  }
+  .desk {
+    grid-template-columns: 1fr;
+    gap: 32px;
+    justify-items: center;
+  }
+  .prop {
+    width: min(300px, 85vw);
+  }
+  .journal {
+    width: 62%;
+  }
+  .journal span {
+    font-size: 10px;
+  }
+  .journal strong {
+    font-size: 24px;
+  }
+  .instructions {
+    text-align: center;
+  }
+  .instructions p {
+    font-size: 16px;
+    margin: 14px 0 22px;
+  }
+  .instructions button {
+    margin: auto;
+  }
+  .studio:not(.closed) .prop {
+    width: 158px;
+  }
+  .studio:not(.closed) .journal span,
+  .studio:not(.closed) .journal small {
+    display: none;
+  }
+  .studio:not(.closed) .journal strong {
+    font-size: 17px;
+  }
+  .paper {
+    width: min(100%, 470px);
+  }
+  .studio footer {
+    font-size: 11px;
+  }
+  .studio footer span:last-child {
+    text-align: right;
+  }
+  .mount span,
+  .mount b {
+    font-size: 9px;
+  }
+}
+@media (max-width: 360px) {
+  .studio nav svg {
+    display: none;
+  }
+}

@@ -1,217 +1,277 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { metrics, type MetricsResponse } from "@/lib/api";
+import { metrics, type MetricsResponse } from "@/lib/reports";
 
-type Tab = "models" | "split" | "cal" | "external";
+const models = [
+  ["ampscan_v31_deep_teacher", "Deep Teacher"],
+  ["ampscan_v31_cascade", "Cascade", "ampscan_v31_cascade_live_seq_per_s"],
+  ["ampscan_v31_fast_onnx", "Fast", "ampscan_v31_fast_onnx_seq_per_s"],
+  ["ai4amp", "AI4AMP"],
+  ["macrel", "Macrel", "reference_macrel_onnx_seq_per_s"],
+  ["amplify", "AMPlify", "reference_amplify_cpu_seq_per_s"],
+  ["v1.1_rf_425d", "Legacy RF"],
+];
+const fmt = (n?: number, places = 4) =>
+  typeof n === "number" && Number.isFinite(n) ? n.toFixed(places) : "—";
 
-export default function MetricsPage() {
-  const [data, setData] = useState<MetricsResponse | null>(null);
-  const [err, setErr] = useState<string | null>(null);
-  const [tab, setTab] = useState<Tab>("models");
-
+export default function Benchmarks() {
+  const [report, setReport] = useState<MetricsResponse>();
+  const [error, setError] = useState("");
+  const [request, setRequest] = useState(0);
+  const [metric, setMetric] = useState("roc_auc");
   useEffect(() => {
+    let active = true;
     metrics()
-      .then(setData)
-      .catch((e: unknown) => setErr(e instanceof Error ? e.message : "Could not load metrics"));
-  }, []);
+      .then((data) => {
+        if (!data?.api_version) throw new Error("Unrecognized report format.");
+        if (active) setReport(data);
+      })
+      .catch((err) => {
+        if (active) setError(err.message);
+      });
+    return () => {
+      active = false;
+    };
+  }, [request]);
 
-  if (err) return <p className="text-sm" style={{ color: "var(--amp)" }}>{err}</p>;
-  if (!data) return <p className="text-muted">Loading evaluation...</p>;
+  const benchmark = report?.v31_benchmark;
+  const cohort = benchmark?.cohort_2b_clean_ood;
+  const rows = models.map(([key, name, speedKey]) => ({
+    name,
+    score: cohort?.metrics?.[key],
+    speed: benchmark?.throughput_cpu_4core?.[speedKey],
+  }));
+  const points = rows.flatMap(({ name, score, speed }) => {
+    const value = score?.[metric];
+    return speed && speed > 0 && typeof value === "number"
+      ? [{ name, speed, value }]
+      : [];
+  });
+  const min =
+    Math.floor(Math.min(...points.map((p) => p.value)) * 100 - 1) / 100;
+  const max =
+    Math.ceil(Math.max(...points.map((p) => p.value)) * 100 + 1) / 100;
+  const lengths = Object.entries(
+    report?.v30_intact_benchmark?.v3_test_length_stratified ?? {},
+  );
+  const audit = report?.v3_split_audit;
+  const hits = audit?.verified_zero_leakage_all_pairs;
+  const test = audit?.splits?.test;
 
   return (
-    <div className="space-y-10">
-      <div>
-        <p className="text-xs uppercase tracking-[0.22em] text-muted">Evaluation</p>
-        <h1 className="mt-1 font-display text-4xl tracking-tight">Evidence</h1>
-        <p className="mt-3 max-w-2xl text-muted">{data.plain_english}</p>
-      </div>
-
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat k="Homology RF" v="0.9515" s="ROC-AUC · n = 3230" />
-        <Stat k="Random split RF" v="0.9791" s="do not quote · leakage" />
-        <Stat k="RF ECE" v="0.078 → 0.023" s="15-bin, Platt" />
-        <Stat k="External 2b RF" v="0.903" s="length-matched DBAASP · fragment negs" />
-      </div>
-
-      <div className="flex flex-wrap gap-2">
-        {([
-          ["models", "Models"],
-          ["split", "Homology vs random"],
-          ["cal", "Calibration"],
-          ["external", "External (2b)"],
-        ] as const).map(([id, label]) => (
-          <button
-            key={id}
-            type="button"
-            onClick={() => setTab(id)}
-            className="rounded-full px-4 py-1.5 text-sm"
-            style={{
-              background: tab === id ? "var(--accent)" : "transparent",
-              color: tab === id ? "#07140f" : "var(--text)",
-              border: "1px solid var(--line)",
-            }}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-
-      {tab === "models" && (
-        <div className="space-y-6">
-          <Table
-            cols={["model", "accuracy", "macro-F1", "ROC-AUC", "PR-AUC"]}
-            rows={data.homology_test.map((r) => [r.model, f(r.accuracy), f(r.macro_f1), f(r.roc_auc), f(r.pr_auc)])}
-          />
-          <div className="rounded-xl border p-4 text-sm leading-relaxed text-muted" style={{ borderColor: "var(--line)" }}>
-            <p className="font-semibold text-text">Operating Points & Statistical Ranking (Cohort 1 Test, N=3230):</p>
-            <p className="mt-1">
-              • <strong>Threshold Triage:</strong> At default P ≥ 0.50, AMPscan RF achieves 87.5% precision / 88.0% recall. For peptide discovery screens where AMPs are rare, raising threshold to <strong>P ≥ 0.90</strong> delivers <strong>97.4% precision</strong> and <strong>98.3% specificity</strong> (1,059 candidates selected).
-            </p>
-            <p className="mt-1">
-              • <strong>AMPscan vs Macrel:</strong> Paired bootstrap on common sequences (N=3182) shows ΔROC = +0.0014 with 95% CI [-0.0049, 0.0075]. The CI includes 0, confirming a statistical <strong>tie on discriminative ranking</strong>, while AMPscan cleanly wins on probability calibration (<strong>ECE 0.023 vs 0.204</strong>).
-            </p>
-          </div>
-          <div className="grid gap-4 md:grid-cols-2">
-            <Fig src="/figures/01_cohort1_roc.png" cap="Multi-tool SOTA ROC benchmark (AMPscan vs Macrel, AMPlify, AI4AMP, AmpGram)" />
-            <Fig src="/figures/cm_homology_rf_test.png" cap="RF confusion matrix, homology test" />
-          </div>
+    <div className="space-y-6">
+      <header className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <p className="eyebrow">Model evaluation {report?.api_version}</p>
+          <h1 className="heading">Benchmarks</h1>
         </div>
-      )}
-
-      {tab === "split" && (
-        <div className="space-y-6">
-          <Table
-            cols={["model", "accuracy", "ROC-AUC"]}
-            rows={data.random_test.map((r) => [r.model, f(r.accuracy), f(r.roc_auc)])}
-          />
-          <div className="rounded-xl border p-4 text-sm text-muted" style={{ borderColor: "var(--line)" }}>
-            <strong className="text-text">Why this gap matters:</strong> Random splitting scatters
-            similar peptides across train and test, inflating ROC-AUC to ~0.979. Homology clustering
-            (30% identity threshold) keeps entire peptide families together, revealing the true
-            generalization performance of 0.9515.
+        <button
+          className="action"
+          disabled={!report && !error}
+          onClick={() => {
+            setError("");
+            setReport(undefined);
+            setRequest((n) => n + 1);
+          }}
+        >
+          Refresh report ↻
+        </button>
+      </header>
+      {!report ? (
+        <p className="panel p-6" role="status">
+          {error ? "Report unavailable. " + error : "Loading benchmark data…"}
+        </p>
+      ) : (
+        <>
+          <section className="panel p-5 sm:p-8">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2>CPU speed and {metric === "roc_auc" ? "ROC-AUC" : "MCC"}</h2>
+              <select
+                aria-label="Performance metric"
+                value={metric}
+                onChange={(e) => setMetric(e.target.value)}
+              >
+                <option value="roc_auc">ROC-AUC</option>
+                <option value="mcc">MCC</option>
+              </select>
+            </div>
+            <p className="text-sm text-muted">
+              External Cohort 2b ·{" "}
+              {cohort?.n?.toLocaleString("en-US") ?? "Unknown number of"}{" "}
+              sequences · 4 CPU cores
+            </p>
+            {points.length ? (
+              <figure aria-label="Speed versus score. Exact values in table below.">
+                <div className="plot" aria-hidden="true">
+                  {[0, 1, 2, 3, 4].map((i) => (
+                    <div
+                      className="gridline"
+                      key={i}
+                      style={{ bottom: i * 25 + "%" }}
+                    >
+                      <span>{fmt(min + ((max - min) * i) / 4, 3)}</span>
+                    </div>
+                  ))}
+                  {["1", "10", "100", "1k", "10k", "100k"].map((tick, i) => (
+                    <span
+                      className="tick"
+                      key={tick}
+                      style={{ left: i * 20 + "%" }}
+                    >
+                      {tick}
+                    </span>
+                  ))}
+                  {points.map((p) => (
+                    <div
+                      className="point"
+                      key={p.name}
+                      style={{
+                        left: Math.log10(p.speed) * 20 + "%",
+                        bottom: ((p.value - min) / (max - min)) * 100 + "%",
+                      }}
+                    >
+                      <span style={p.speed > 1000 ? { right: 0 } : { left: 0 }}>
+                        {p.name}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+                <figcaption className="text-center text-xs text-muted">
+                  Sequences per second · logarithmic scale
+                </figcaption>
+              </figure>
+            ) : (
+              <p className="py-5">Paired scores and throughput unavailable.</p>
+            )}
+            <div
+              className="mt-6 overflow-x-auto"
+              tabIndex={0}
+              role="region"
+              aria-label="Model results"
+            >
+              <table>
+                <thead>
+                  <tr>
+                    {[
+                      "Model",
+                      "Seq/s",
+                      "ROC-AUC",
+                      "PR-AUC",
+                      "Accuracy",
+                      "MCC",
+                      "ECE-15",
+                      "Brier",
+                    ].map((k) => (
+                      <th key={k}>{k}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map(({ name, speed, score }) => (
+                    <tr key={name}>
+                      <th scope="row">{name}</th>
+                      <td>{speed?.toLocaleString("en-US") ?? "—"}</td>
+                      {[
+                        "roc_auc",
+                        "pr_auc",
+                        "accuracy",
+                        "mcc",
+                        "ece_15",
+                        "brier",
+                      ].map((k) => (
+                        <td key={k}>{fmt(score?.[k])}</td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p className="mt-4 text-sm text-muted">
+              Accuracy and MCC use a 0.50 cutoff. A dash means the report
+              omitted that value. Only models with measured throughput appear on
+              the chart.
+            </p>
+          </section>
+          <div className="grid gap-6 lg:grid-cols-2">
+            <section className="panel p-6">
+              <h2>ROC-AUC by length</h2>
+              <p className="mb-5 text-sm text-muted">
+                Internal v3 test · Tabular (gray) and stacked ensemble (teal)
+              </p>
+              {!lengths.length && "Length report unavailable."}
+              {lengths.map(([range, group]) => {
+                const a = group?.v3_lgbm_485d?.roc_auc;
+                const b = group?.v3_stacked_ensemble?.roc_auc;
+                return (
+                  <div
+                    className="mb-4 grid grid-cols-[5rem_1fr] items-center text-sm"
+                    key={range}
+                  >
+                    <span>{range} aa</span>
+                    <div>
+                      {[a, b].map((v, i) => (
+                        <div
+                          key={i}
+                          className="flex items-center gap-3 font-mono text-xs"
+                        >
+                          <div className="flex-1">
+                            <div
+                              className="h-2 rounded-sm"
+                              style={{
+                                width: (v ?? 0) * 100 + "%",
+                                background: i
+                                  ? "var(--accent)"
+                                  : "var(--muted)",
+                              }}
+                            />
+                          </div>
+                          <span className="sr-only">
+                            {i ? "Ensemble" : "Tabular"}
+                          </span>
+                          {fmt(v)}
+                        </div>
+                      ))}
+                    </div>
+                    {range === "51-100" &&
+                      typeof a === "number" &&
+                      typeof b === "number" && (
+                        <p className="col-span-2 mt-3">
+                          Ensemble difference for 51–100 aa:{" "}
+                          {fmt((b - a) * 100, 2)} percentage points.
+                        </p>
+                      )}
+                  </div>
+                );
+              })}
+            </section>
+            <section className="panel p-6">
+              <h2>Data integrity</h2>
+              <p className="mb-4 text-sm text-muted">
+                Cross-split homology hits and test-set controls
+              </p>
+              <dl>
+                {[
+                  ["Validation vs. training", fmt(hits?.val_vs_train_hits, 0)],
+                  ["Test vs. training", fmt(hits?.test_vs_train_hits, 0)],
+                  ["Test vs. validation", fmt(hits?.test_vs_val_hits, 0)],
+                  ["AUC (−length)", fmt(test?.auc_minus_length, 3)],
+                  ["AUC (−starts with M)", fmt(test?.auc_minus_starts_m, 3)],
+                  ["Noncanonical count", fmt(test?.non_canonical_count, 0)],
+                ].map(([label, value]) => (
+                  <div
+                    className="flex justify-between border-t border-[var(--line)] py-3 text-sm"
+                    key={label}
+                  >
+                    <dt>{label}</dt>
+                    <dd className="font-mono">{value}</dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
           </div>
-          <div className="grid gap-4 md:grid-cols-2">
-            <Fig src="/figures/roc_homology_test.png" cap="Homology-split ROC (honest evaluation)" />
-            <Fig src="/figures/roc_random_test.png" cap="Random-split ROC (homology leakage demo)" />
-          </div>
-        </div>
-      )}
-
-      {tab === "cal" && (
-        <div className="space-y-6">
-          <Table
-            cols={["model", "method", "ECE uncal", "ECE cal", "ROC-AUC"]}
-            rows={data.calibration_ece_homology_test.map((r) => [r.model, r.method, f(r.ece_uncal), f(r.ece_cal), f(r.roc_auc)])}
-          />
-          <div className="grid gap-4 md:grid-cols-2">
-            <Fig src="/figures/reliability_homology_rf_test.png" cap="RF reliability (Platt)" />
-            <Fig src="/figures/reliability_homology_cnn_test.png" cap="CNN reliability (T)" />
-          </div>
-        </div>
-      )}
-
-      {tab === "external" && (
-        <div className="space-y-6">
-          <div className="rounded-xl border p-5 text-sm leading-relaxed text-muted space-y-3" style={{ borderColor: "var(--line)" }}>
-            <p className="font-semibold text-text text-base">Cohort 2b — Length-Matched External DBAASP OOD Validation</p>
-            <p>
-              • <strong>Locked Baseline Unaltered:</strong> Locked AMPscan v1 headline metric remains Cohort 1 Homology RF <strong>ROC-AUC 0.9515</strong>.
-            </p>
-            <p>
-              • <strong>Benchmark Scope:</strong> Cohort 2b evaluates <strong>N = 22,380</strong> total sequences (11,190 novel synthetic DBAASP positives with &lt;30% identity to train vs 11,190 length-matched negative controls; median length 14 aa vs 14 aa).
-            </p>
-            <p>
-              • <strong>Negative Sample Provenance:</strong> Negatives are <strong>windows cut from unused long UniProt-style non-AMP chains</strong> (11,012 fragment windows + 178 intact short non-AMPs), not experimentally assayed inactives.
-            </p>
-            <p>
-              • <strong>Honest Calibration Transfer:</strong> At P ≥ 0.5 on Cohort 2b, RF accuracy is <strong>0.645</strong> and ECE is <strong>0.28</strong>. Platt scaling parameters fitted on natural DRAMP/AMPlify sets do not transfer directly to short fragment background distributions; quote threshold-invariant ROC.
-            </p>
-            <p>
-              • <strong>Cross-Tool Parity:</strong> On Cohort 2b, discriminative ranking between tools is a statistical <strong>tie</strong> (~0.90 ROC): <strong>AMPscan RF 0.9030</strong>, <strong>Macrel 0.8998</strong>, <strong>AMPlify 0.8991</strong>, <strong>AI4AMP 0.8786</strong>.
-            </p>
-            <p className="text-xs text-warn">
-              * Note: Do not quote the earlier length-confounded 0.9935 table (which paired 14-aa DBAASP synthetics against 76-aa UniProt leftovers).
-            </p>
-          </div>
-          <Table
-            cols={["model", "evaluated N", "tool skips", "accuracy @ 0.5", "MCC", "ROC-AUC", "PR-AUC", "ECE-15"]}
-            rows={
-              data.cohort_2b?.table
-                ? data.cohort_2b.table.map((r) => [
-                    r.model,
-                    String(r.n),
-                    r.skip ? `${r.skip} (X)` : "0",
-                    f(r.accuracy),
-                    f(r.mcc),
-                    f(r.roc_auc),
-                    f(r.pr_auc),
-                    f(r.ece_15),
-                  ])
-                : [
-                    ["AMPscan RF (Platt)", "22380", "0", "0.6449", "0.3765", "0.9030", "0.9205", "0.2767"],
-                    ["AMPscan 1D-CNN (T)", "22380", "0", "0.6162", "0.3235", "0.8894", "0.9117", "0.3044"],
-                    ["Macrel ONNX", "20426", "1954 (X)", "0.8222", "0.6554", "0.8998", "0.9017", "0.1058"],
-                    ["AMPlify balanced", "20426", "1954 (X)", "0.8216", "0.6421", "0.8991", "0.9075", "0.0867"],
-                    ["AI4AMP PC6", "22380", "0", "0.8081", "0.6287", "0.8786", "0.9031", "0.0870"],
-                  ]
-            }
-          />
-          <Fig src="/figures/02b_cohort2b_roc.png" cap="Cohort 2b ROC — Length-matched DBAASP OOD (fragment negatives)" />
-        </div>
+        </>
       )}
     </div>
-  );
-}
-
-function f(n: number) {
-  return n.toFixed(4);
-}
-
-function Stat({ k, v, s }: { k: string; v: string; s: string }) {
-  return (
-    <div className="panel p-5">
-      <div className="text-[11px] uppercase tracking-[0.16em] text-muted">{k}</div>
-      <div className="mt-2 font-display text-3xl">{v}</div>
-      <div className="mt-1 text-xs text-muted">{s}</div>
-    </div>
-  );
-}
-
-function Table({ cols, rows }: { cols: string[]; rows: string[][] }) {
-  return (
-    <div className="overflow-x-auto rounded-xl border" style={{ borderColor: "var(--line)" }}>
-      <table className="min-w-full text-left text-sm">
-        <thead>
-          <tr className="text-[11px] uppercase tracking-wide text-muted">
-            {cols.map((c) => (
-              <th key={c} className="px-4 py-3">
-                {c}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row, i) => (
-            <tr key={i} className="border-t" style={{ borderColor: "var(--line)" }}>
-              {row.map((cell, j) => (
-                <td key={j} className={`px-4 py-3 ${j ? "font-mono tabular-nums" : ""}`}>
-                  {cell}
-                </td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
-function Fig({ src, cap }: { src: string; cap: string }) {
-  return (
-    <figure className="panel overflow-hidden">
-      <img src={src} alt={cap} className="w-full bg-white" />
-      <figcaption className="px-3 py-2 text-xs text-muted">{cap}</figcaption>
-    </figure>
   );
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
-import type { Residue } from "@/lib/api";
+type Residue = { pos: number; aa: string; ig: number };
 import { AA20, THREE } from "@/lib/aa";
 
 type Props = {
