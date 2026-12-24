@@ -6,7 +6,8 @@ import type { PredictValid } from "@/lib/ampscanClient";
 /** What came back from a classification attempt, as the theatre needs to show it. */
 export type Outcome =
   | { kind: "scoring" }
-  | { kind: "scored"; data: PredictValid }
+  /** auxSkipped: the MIC and safety heads were dropped to save the score. */
+  | { kind: "scored"; data: PredictValid; auxSkipped?: boolean }
   /** The API accepted the request and rejected the sequence (200, valid:false). */
   | { kind: "rejected"; error: string }
   /** 503: the service is up but started without model weights. */
@@ -194,7 +195,9 @@ export default function Readout({ outcome, title }: { outcome: Outcome; title: s
 
       {!mic && !safety && (
         <p className="hint">
-          Potency and safety heads are not loaded on this server, so only the AMP call is shown.
+          {outcome.auxSkipped
+            ? "The potency and safety heads failed on this server, most likely because the ESM-2 backbone could not load. The AMP call above is unaffected: it runs on ONNX alone."
+            : "Potency and safety heads are not loaded on this server, so only the AMP call is shown."}
         </p>
       )}
     </div>

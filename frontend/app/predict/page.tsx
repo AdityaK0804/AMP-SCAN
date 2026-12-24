@@ -8,7 +8,7 @@ import { FlaskConical, Microscope, ArrowDown, RotateCcw } from "lucide-react";
 import Journal from "./Journal";
 import Mark from "@/components/Mark";
 import { health } from "@/lib/reports";
-import { predict, classifyFailure } from "@/lib/ampscanClient";
+import { scoreWithFallback, classifyFailure } from "@/lib/ampscanClient";
 import Readout, { type Outcome } from "./Readout";
 import { Tools, Apparatus } from "./Equipment";
 import "./theatre.css";
@@ -76,18 +76,22 @@ function Theatre() {
     setName(label);
     setMemo(note);
     setStage("moving");
+    // Bump first: a sequence-free playback must also drop a pending response,
+    // or it would land under this entry's name.
+    const token = ++run.current;
     const trimmed = seq.trim();
     if (!trimmed) {
       setOutcome(null);
       return;
     }
-    const token = ++run.current;
     setOutcome({ kind: "scoring" });
-    predict(trimmed, { mode: "fast" })
-      .then((res) => {
+    scoreWithFallback(trimmed)
+      .then(({ result, auxSkipped }) => {
         if (token !== run.current) return;
         setOutcome(
-          res.valid ? { kind: "scored", data: res } : { kind: "rejected", error: res.error },
+          result.valid
+            ? { kind: "scored", data: result, auxSkipped }
+            : { kind: "rejected", error: result.error },
         );
       })
       .catch(async (err: unknown) => {

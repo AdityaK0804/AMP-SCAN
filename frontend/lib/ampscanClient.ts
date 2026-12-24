@@ -459,3 +459,32 @@ export async function classifyFailure(err: unknown): Promise<Failure> {
   }
   return { kind: "failed", detail: err.message };
 }
+
+/** Score one peptide without letting the optional heads cost you the score.
+ *
+ *  With MIC and safety models installed, `predict_one` runs the ESM-2 backbone
+ *  for them even in fast mode, where the AMP score itself is pure ONNX. A
+ *  server that cannot load that backbone (cold HuggingFace cache, no outbound
+ *  network) would then fail the whole request. So: ask for the heads, and on
+ *  any failure but missing weights, retry once without them. `auxSkipped` says
+ *  the second call is what answered.
+ *
+ *  The retry runs even for what looks like a transport failure. Starlette
+ *  raises an unhandled exception outside the CORS middleware, so cross-origin
+ *  a 500 from a failed ESM-2 load reaches the browser without CORS headers and
+ *  fetch reports it as a network error. If the service really is down, the
+ *  second attempt fails too and the caller still learns that.
+ */
+export async function scoreWithFallback(
+  sequence: string,
+  opts: PredictOptions = {},
+): Promise<{ result: PredictResponse; auxSkipped: boolean }> {
+  try {
+    const result = await predict(sequence, { mode: "fast", includeMultitask: true, ...opts });
+    return { result, auxSkipped: false };
+  } catch (err) {
+    if (err instanceof AmpscanApiError && err.isMissingWeights) throw err;
+    const result = await predict(sequence, { mode: "fast", ...opts, includeMultitask: false });
+    return { result, auxSkipped: true };
+  }
+}
