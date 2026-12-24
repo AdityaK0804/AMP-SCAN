@@ -11,9 +11,18 @@ import {
   Check,
 } from "lucide-react";
 import Mark from "@/components/Mark";
+import { EXAMPLES } from "@/lib/sequence";
 
-type Entry = { label: string; body: string; date: number; view: string };
+type Entry = {
+  label: string;
+  body: string;
+  date: number;
+  view: string;
+  /** Absent on entries saved before sequences were wired up. */
+  seq?: string;
+};
 const storage = "ampscan.preview.journal.1";
+const sample = EXAMPLES[0];
 export default function Journal({
   scope,
   status,
@@ -22,13 +31,14 @@ export default function Journal({
 }: {
   scope: boolean;
   status: string;
-  onPlay: (label: string, note: string) => void;
+  onPlay: (label: string, note: string, seq?: string) => void;
   requestOpen: number;
 }) {
   const [entries, setEntries] = useState<Entry[]>([]);
   const [page, setPage] = useState(0);
   const [label, setLabel] = useState("");
   const [body, setBody] = useState("");
+  const [seq, setSeq] = useState("");
   const [notice, setNotice] = useState("");
   const cover = useRef<HTMLButtonElement>(null);
   const leaf = useRef<HTMLElement>(null);
@@ -56,6 +66,7 @@ export default function Journal({
             typeof x?.label === "string" &&
             typeof x.body === "string" &&
             typeof x.view === "string" &&
+            (x.seq === undefined || typeof x.seq === "string") &&
             Number.isFinite(x.date),
         )
       )
@@ -215,11 +226,13 @@ export default function Journal({
     after?.();
   }
   function save(play: boolean) {
-    const record = {
+    const cleaned = seq.replace(/\s+/g, "").toUpperCase();
+    const record: Entry = {
       label: label.trim() || "DEMO-" + String(latest + 1).padStart(2, "0"),
       body,
       date: Date.now(),
       view: scope ? "Microscope" : "Flask",
+      seq: cleaned,
     };
     const next = [...entries, record];
     try {
@@ -232,8 +245,9 @@ export default function Journal({
     setPage(latest);
     setLabel("");
     setBody("");
+    setSeq("");
     if (play) {
-      void close(() => onPlay(record.label, record.body));
+      void close(() => onPlay(record.label, record.body, record.seq));
     }
   }
   return (
@@ -377,15 +391,16 @@ export default function Journal({
                 <>
                   <h2>{current.label}</h2>
                   <p>{current.view} preview</p>
+                  {current.seq && <code className="entrySeq">{current.seq}</code>}
                   <blockquote>{current.body || "No notes added."}</blockquote>
                   <button
                     className="inkAction"
                     onClick={() => {
-                      void close(() => onPlay(current.label, current.body));
+                      void close(() => onPlay(current.label, current.body, current.seq));
                     }}
                   >
                     <Play size={15} />
-                    Replay animation
+                    {current.seq ? "Classify again" : "Replay animation"}
                   </button>
                 </>
               ) : (
@@ -401,6 +416,31 @@ export default function Journal({
                       onChange={(e) => setLabel(e.target.value)}
                     />
                   </label>
+                  <label>
+                    Peptide sequence
+                    <textarea
+                      className="seqField"
+                      value={seq}
+                      spellCheck={false}
+                      placeholder="GIGKFLHSAKKFGKAFVGEIMNS"
+                      maxLength={2000}
+                      onChange={(e) => setSeq(e.target.value)}
+                    />
+                  </label>
+                  <p className="seqHint">
+                    5 to 100 standard amino acids, or one FASTA record. Leave it empty for the
+                    animation alone.{" "}
+                    <button
+                      type="button"
+                      className="linkAction"
+                      onClick={() => {
+                        setSeq(sample.seq);
+                        if (!label.trim()) setLabel(sample.name);
+                      }}
+                    >
+                      Use {sample.name}
+                    </button>
+                  </p>
                   <label>
                     Notes
                     <textarea
@@ -418,7 +458,7 @@ export default function Journal({
                     </button>
                     <button className="inkAction" onClick={() => save(true)}>
                       <Play size={14} />
-                      Save & play
+                      {seq.trim() ? "Save & classify" : "Save & play"}
                     </button>
                   </div>
                 </>

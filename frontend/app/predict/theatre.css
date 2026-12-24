@@ -1467,3 +1467,155 @@
     overflow: visible;
   }
 }
+
+/* ---- Live classification readout ------------------------------------- */
+.demoSlip.withReadout {
+  width: min(470px, 90vw);
+  max-height: min(78vh, 760px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  text-align: left;
+}
+.readout small {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  color: #67513f;
+}
+.readout h2 {
+  font:
+    470 clamp(26px, 3vw, 40px)/1.1 "Fraunces Variable",
+    Georgia,
+    serif;
+  letter-spacing: -0.04em;
+  margin: 0;
+}
+.readout h3 {
+  margin: 22px 0 8px;
+  font-size: 12px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #7a5f45;
+}
+.readout p {
+  margin: 10px 0 0;
+}
+.readout .hint {
+  font-size: 13px;
+  line-height: 1.5;
+  color: #6c553f;
+}
+.readout code {
+  font-size: 13px;
+  background: #0000000d;
+  border-radius: 5px;
+  padding: 1px 5px;
+}
+.readoutHead {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  margin-top: 10px;
+}
+.readoutHead > div {
+  min-width: 0;
+}
+.readout .conformal {
+  font-size: 13px;
+  color: #6c553f;
+}
+.scoreDial {
+  width: 118px;
+  height: 118px;
+  flex: none;
+}
+.dialTrack {
+  stroke: #00000016;
+}
+.dialValue {
+  stroke: #2f6a55;
+}
+.callNeg .dialValue {
+  stroke: #9a6327;
+}
+.dialNumber {
+  text-anchor: middle;
+  font:
+    600 24px/1 "Archivo Variable",
+    sans-serif;
+  fill: #2b1f16;
+}
+.dialCaption {
+  text-anchor: middle;
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  fill: #7a5f45;
+}
+.readoutSeq {
+  display: block;
+  margin-top: 16px;
+  padding: 9px 11px;
+  font-size: 12px;
+  line-height: 1.5;
+  word-break: break-all;
+  background: #00000010;
+  border-radius: 7px;
+}
+.readoutRows > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 5px 0;
+  border-bottom: 1px solid #0000000f;
+}
+.readoutRows dt {
+  color: #6c553f;
+  font-size: 13px;
+}
+.readoutRows dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+.readout.problem h2 {
+  color: #8c3a1f;
+}
+
+/* ---- Sequence entry in the notebook ---------------------------------- */
+.leaf .seqField {
+  font:
+    13px/1.6 ui-monospace,
+    "SFMono-Regular",
+    Menlo,
+    monospace;
+  letter-spacing: 0.06em;
+  min-height: 74px;
+  word-break: break-all;
+}
+.leaf .seqHint {
+  margin: 7px 0 0;
+  min-height: 0;
+  font-size: 12.5px;
+}
+.leaf .linkAction {
+  border: 0;
+  padding: 0;
+  background: none;
+  font: inherit;
+  color: #305645;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.leaf .entrySeq {
+  display: block;
+  margin-top: 12px;
+  padding: 7px 10px;
+  font:
+    12px/1.55 ui-monospace,
+    Menlo,
+    monospace;
+  word-break: break-all;
+  background: #00000010;
+  border-radius: 6px;
+}

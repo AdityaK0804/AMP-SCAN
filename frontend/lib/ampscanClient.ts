@@ -267,6 +267,16 @@ export class AmpscanApiError extends Error {
   get isMissingWeights(): boolean {
     return this.status === 503;
   }
+
+  /** True when nothing answered for the service: either fetch itself failed
+   *  (status 0), or the Next.js rewrite proxy answered on its behalf because
+   *  nothing is listening on the API port. That proxy returns 500 with a
+   *  non-JSON body, while FastAPI's own 500 carries a JSON `detail`. */
+  get isUnreachable(): boolean {
+    if (this.status === 0) return true;
+    if (this.status === 502 || this.status === 504) return true;
+    return this.status === 500 && !(this.detail !== null && typeof this.detail === "object");
+  }
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
