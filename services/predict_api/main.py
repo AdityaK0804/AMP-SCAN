@@ -227,12 +227,7 @@ def explain(req: ExplainRequest):
     # TreeSHAP needs the teacher bundle (lightgbm + shap), which the fast-mode-only
     # deployment image does not carry. Degrade to the mutagenesis heatmap alone rather
     # than failing the whole call.
-    try:
-        shap_drivers = svc.shap_drivers_one(xb[0], top_k=req.top_shap_k)
-        shap_error = None
-    except (ImportError, FileNotFoundError, RuntimeError) as exc:
-        shap_drivers = []
-        shap_error = f"TreeSHAP drivers unavailable in this deployment: {exc}"
+    shap_drivers, shap_error = svc.try_shap_drivers(xb[0], top_k=req.top_shap_k)
     return {
         "valid": True,
         "error": None,

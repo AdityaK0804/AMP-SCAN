@@ -25,7 +25,7 @@ import numpy as np
 import onnxruntime as ort
 from scipy.special import expit
 
-from ampscan.constants import ROOT
+from ampscan.constants import MODELS_DIR
 from ampscan.features.biophysical import featurize_many
 from ampscan.models.calibration import LogitAffineCalibrator, SplitConformalClassifier, prob_to_logit
 
@@ -48,7 +48,7 @@ class AMPscanV31Engine:
 
     def __init__(
         self,
-        models_dir: Path = ROOT / "models" / "v31",
+        models_dir: Path = MODELS_DIR / "v31",
         threads: int = 4,
         load_deep: bool = True,
     ):

@@ -7,8 +7,11 @@ creeps back into the serving path, which would silently add gigabytes to the ima
 
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
+
+import pytest
 
 from ampscan.constants import ROOT
 from ampscan.models.fetch_weights import FAST_FILES, PROFILES
@@ -56,21 +59,158 @@ def test_fast_profile_lists_exactly_the_two_required_artifacts():
         assert set(FAST_FILES).issubset(files), name
 
 
-def test_cascade_and_deep_are_refused_when_the_deep_stack_is_absent():
-    from ampscan.models.service import AMPscanService, DeepStackUnavailable
+def _bare_service(*, deep_stack: bool, teacher: bool, v31_dir=None):
+    """A service object with the two Stage 2 flags set, without touching the filesystem."""
+    from ampscan.models.service import AMPscanService
 
-    svc = AMPscanService.__new__(AMPscanService)  # no weights needed for this check
-    svc.has_deep_stack = False
+    svc = AMPscanService.__new__(AMPscanService)
+    svc.has_deep_stack = deep_stack
+    svc.has_teacher_artifacts = teacher
+    svc.v31_dir = v31_dir if v31_dir is not None else ROOT / "models" / "v31"
+    return svc
+
+
+def test_cascade_and_deep_are_refused_when_the_deep_stack_is_absent():
+    from ampscan.models.service import DeepStackUnavailable
+
+    svc = _bare_service(deep_stack=False, teacher=False)
     assert svc.supported_modes == ["fast"]
     svc._check_mode("fast")
     for mode in ("cascade", "deep"):
         try:
             svc._check_mode(mode)
-        except DeepStackUnavailable:
+        except DeepStackUnavailable as exc:
+            assert "torch" in str(exc)
             continue
         raise AssertionError(f"mode {mode!r} should have been refused")
 
-    svc.has_deep_stack = True
+
+def test_cascade_and_deep_are_refused_when_only_the_teacher_artifacts_are_missing():
+    """A fast-profile weight download must not advertise modes that would then 500."""
+    from ampscan.models.service import DeepStackUnavailable
+
+    svc = _bare_service(deep_stack=True, teacher=False)
+    assert svc.supported_modes == ["fast"]
+    assert svc.stage2_available is False
+    svc._check_mode("fast")
+    for mode in ("cascade", "deep"):
+        try:
+            svc._check_mode(mode)
+        except DeepStackUnavailable as exc:
+            assert "teacher" in str(exc)
+            continue
+        raise AssertionError(f"mode {mode!r} should have been refused")
+
+
+def test_all_three_modes_pass_once_libraries_and_teacher_weights_are_present():
+    svc = _bare_service(deep_stack=True, teacher=True)
     assert svc.supported_modes == ["fast", "cascade", "deep"]
     for mode in ("fast", "cascade", "deep"):
         svc._check_mode(mode)
+
+
+def test_weight_fetcher_and_service_share_one_models_root(tmp_path):
+    """The downloader's destination and the service's load path must not diverge.
+
+    Both read `AMPSCAN_MODELS_DIR`, so a container that points weights somewhere other
+    than the repository tree still serves them instead of answering 503.
+    """
+    probe = (
+        "import sys\n"
+        "from ampscan.constants import MODELS_DIR\n"
+        "from ampscan.models.service import AMPscanService\n"
+        "from ampscan.models.fetch_weights import main as fetch_main\n"
+        "print(MODELS_DIR)\n"
+        "print(AMPscanService.__init__.__defaults__[0])\n"
+        # The fetcher must also start cleanly with no repo configured.
+        "import contextlib, io\n"
+        "with contextlib.redirect_stdout(io.StringIO()):\n"
+        "    rc = fetch_main(['--allow-missing'])\n"
+        "print('ok' if rc == 0 else f'exit {rc}')\n"
+    )
+    env = dict(os.environ)
+    env["AMPSCAN_MODELS_DIR"] = str(tmp_path / "weights")
+    proc = subprocess.run(
+        [sys.executable, "-c", probe],
+        cwd=str(ROOT),
+        capture_output=True,
+        text=True,
+        check=True,
+        env=env,
+    )
+    models_dir, default_v31, status = proc.stdout.strip().splitlines()
+    assert models_dir == str(tmp_path / "weights")
+    assert default_v31 == str(tmp_path / "weights" / "v31")
+    assert status == "ok"
+
+
+def test_shap_drivers_degrade_instead_of_raising():
+    """`include_shap` on a deployment without the teacher bundle must not 500."""
+    import numpy as np
+
+    from ampscan.models.service import AMPscanService
+
+    svc = AMPscanService.__new__(AMPscanService)
+
+    def _boom(_row, top_k=8):
+        raise FileNotFoundError("teacher_bundle.joblib")
+
+    svc.shap_drivers_one = _boom
+    drivers, error = AMPscanService.try_shap_drivers(svc, np.zeros(497), top_k=8)
+    assert drivers == []
+    assert "unavailable" in error
+
+
+def test_teacher_artifacts_appearing_after_startup_unblock_stage_two(tmp_path):
+    """The 503 tells callers to fetch the deep profile; doing so must take effect."""
+    from ampscan.models.service import AMPscanService, DeepStackUnavailable
+
+    svc = _bare_service(deep_stack=True, teacher=False, v31_dir=tmp_path)
+    try:
+        svc._check_mode("deep")
+    except DeepStackUnavailable:
+        pass
+    else:
+        raise AssertionError("deep should be refused while the teacher weights are absent")
+
+    (tmp_path / "teacher_bundle.joblib").write_bytes(b"x")
+    (tmp_path / "v31_multiscale_cnn.onnx").write_bytes(b"x")
+
+    # Same process, no restart.
+    assert AMPscanService.teacher_artifacts_present(svc) is True
+    assert svc.supported_modes == ["fast", "cascade", "deep"]
+    svc._check_mode("deep")
+
+
+def test_forced_refresh_drops_optional_weights_the_new_source_lacks(tmp_path):
+    """Switching repos must not leave one repo's safety heads beside another's student."""
+    pytest.importorskip("huggingface_hub")
+    from huggingface_hub.errors import EntryNotFoundError
+
+    from ampscan.models import fetch_weights as fw
+
+    stale = tmp_path / "v3" / "safety_hemolysis.joblib"
+    stale.parent.mkdir(parents=True)
+    stale.write_bytes(b"old-repo-weights")
+
+    src = tmp_path / "src"
+    src.mkdir()
+
+    def fake_download(repo_id, filename, revision, token, repo_type):
+        if filename.startswith("v3/"):  # the new source is classifier-only
+            raise EntryNotFoundError(f"{filename} not found")
+        out = src / filename.replace("/", "_")
+        out.write_bytes(b"new-repo-weights")
+        return str(out)
+
+    import huggingface_hub
+
+    original = huggingface_hub.hf_hub_download
+    huggingface_hub.hf_hub_download = fake_download
+    try:
+        fw.fetch_weights(repo_id="user/classifier-only", dest=tmp_path, profile="all", force=True)
+    finally:
+        huggingface_hub.hf_hub_download = original
+
+    assert not stale.exists(), "optional weights absent from the new source must be removed"
+    assert (tmp_path / "v31" / "ampscan_fast_student.onnx").read_bytes() == b"new-repo-weights"

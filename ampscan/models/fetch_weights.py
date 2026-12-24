@@ -20,6 +20,7 @@ Usage:
 Environment:
     AMPSCAN_WEIGHTS_REPO   Hugging Face model repo id, e.g. "AdityaK0804/ampscan-v31"
     AMPSCAN_WEIGHTS_REVISION  Optional branch/tag/commit (default "main")
+    AMPSCAN_MODELS_DIR     Where weights are written and where the service reads them
     HF_TOKEN               Access token, only needed while the model repo is private
 """
 
@@ -31,7 +32,7 @@ import shutil
 import sys
 from pathlib import Path
 
-from ampscan.constants import ROOT
+from ampscan.constants import MODELS_DIR
 
 # Relative paths inside both the model repo and the local `models/` directory.
 FAST_FILES: tuple[str, ...] = (
@@ -68,8 +69,15 @@ def fetch_weights(
     revision: str = "main",
     token: str | None = None,
     optional: tuple[str, ...] = AUX_FILES,
+    force: bool = False,
 ) -> list[Path]:
     """Download the files for `profile` into `dest`, skipping ones already present.
+
+    A file already in `dest` is reused whatever `repo_id` or `revision` says, because
+    nothing records which revision produced it. Pass `force=True` to re-download over it,
+    which is what switching revision or repo needs. A forced run also deletes a local
+    optional file that the new source definitively does not have, so that a switch cannot
+    leave, say, repo A's safety heads beside repo B's classifier.
 
     Files listed in `optional` are skipped with a warning if the repo does not have them,
     so that a repo holding only the binary classifier still satisfies `--profile all`.
@@ -85,7 +93,7 @@ def fetch_weights(
     written: list[Path] = []
     for rel in wanted:
         target = dest / rel
-        if target.exists() and target.stat().st_size > 0:
+        if target.exists() and target.stat().st_size > 0 and not force:
             print(f"[weights] present, skipping: {target}", flush=True)
             written.append(target)
             continue
@@ -99,7 +107,13 @@ def fetch_weights(
             )
         except EntryNotFoundError:
             if rel in optional:
-                print(f"[weights] optional file not in {repo_id}: {rel}", flush=True)
+                # Only a 404 from the Hub proves absence; a network error raises instead,
+                # so this never deletes weights over a transient failure.
+                if force and target.exists():
+                    target.unlink()
+                    print(f"[weights] removed stale {rel}: not in {repo_id}", flush=True)
+                else:
+                    print(f"[weights] optional file not in {repo_id}: {rel}", flush=True)
                 continue
             raise
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -119,9 +133,20 @@ def main(argv: list[str] | None = None) -> int:
         default=os.environ.get("AMPSCAN_WEIGHTS_REPO", ""),
         help="Hugging Face model repo id (or set AMPSCAN_WEIGHTS_REPO).",
     )
-    parser.add_argument("--dest", default=str(ROOT / "models"), help="Local models directory.")
+    parser.add_argument(
+        "--dest",
+        default=str(MODELS_DIR),
+        help="Local models directory. Defaults to AMPSCAN_MODELS_DIR, else <repo>/models — "
+        "the same path the service loads from.",
+    )
     parser.add_argument("--profile", default="fast", choices=sorted(PROFILES))
     parser.add_argument("--revision", default=os.environ.get("AMPSCAN_WEIGHTS_REVISION", "main"))
+    parser.add_argument(
+        "--force",
+        action="store_true",
+        help="Re-download even when the file is already there. Needed when changing "
+        "--revision or --repo, since an existing file is otherwise reused as-is.",
+    )
     parser.add_argument(
         "--allow-missing",
         action="store_true",
@@ -143,6 +168,7 @@ def main(argv: list[str] | None = None) -> int:
         profile=args.profile,
         revision=args.revision,
         token=os.environ.get("HF_TOKEN") or None,
+        force=args.force,
     )
     return 0
 
