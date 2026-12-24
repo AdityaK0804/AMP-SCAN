@@ -90,9 +90,27 @@ export type PredictValid = {
 
 export type PredictResponse = PredictValid | PredictInvalid;
 
-export type BatchRow =
-  | (PredictValid & { id: string })
-  | (PredictInvalid & { id: string });
+/** A batch row is leaner than a /predict response: predict_batch
+ *  (ampscan/models/service.py:390-446) sets only these keys per row. `mode`,
+ *  `conformal_alpha`, `target_prior` and `physicochemical` are not per-row —
+ *  `mode` is on the envelope and the rest are absent. */
+export type BatchRowValid = {
+  id: string;
+  valid: true;
+  error: null;
+  seq: string;
+  length: number;
+  p_amp: number;
+  label: "AMP" | "non-AMP";
+  conformal_call: string;
+  routed_to_deep: boolean;
+  potency_mic?: PotencyMic | null;
+  safety?: Safety | null;
+};
+
+export type BatchRowInvalid = PredictInvalid & { id: string };
+
+export type BatchRow = BatchRowValid | BatchRowInvalid;
 
 export type PredictBatchResponse = {
   mode: Mode;
@@ -111,10 +129,13 @@ export type ScanWindow = {
   p_amp: number;
 };
 
+/** A merged run of contiguous above-threshold windows (_summarize_peak,
+ *  ampscan/models/service.py:140-152). Coordinates are 1-based and inclusive. */
 export type ScanPeak = {
-  start: number;
-  end: number;
-  length: number;
+  domain_start: number;
+  domain_end: number;
+  domain_length: number;
+  n_windows: number;
   max_p_amp: number;
   mean_p_amp: number;
   peak_window_start: number;
@@ -154,12 +175,23 @@ export type ResidueSensitivity = {
 };
 
 export type OptimizeSuggestion = {
+  /** e.g. "K11R": original residue, 1-based position, substitution. */
   mutation: string;
+  pos1: number;
+  orig: string;
+  alt: string;
   seq: string;
   p_amp: number;
   delta_p_amp: number;
+  delta_charge_ph7: number;
+  delta_gravy: number;
+  delta_muh_11: number;
   objective_score: number;
-  [extra: string]: unknown;
+  /** Only present when the aux heads are loaded. */
+  safety?: Safety;
+  potency_mic?: PotencyMic;
+  delta_p_hemolytic?: number;
+  delta_log10_mic_e_coli?: number;
 };
 
 export type OptimizeResponse =
