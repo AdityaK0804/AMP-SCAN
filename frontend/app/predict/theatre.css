@@ -59,7 +59,7 @@
   color: #302516;
 }
 .stage {
-  min-height: clamp(680px, 52vw, 880px);
+  min-height: 485px;
   flex: 1;
   overflow: clip;
   position: relative;
@@ -849,7 +849,7 @@
 }
 .closedLog {
   position: absolute;
-  width: clamp(225px, 22vw, 335px);
+  width: clamp(192px, min(22vw, 36svh), 335px);
   left: 21%;
   bottom: 21%;
   perspective: 850px;
@@ -926,14 +926,6 @@
 .notebook {
   margin: auto;
   background: transparent;
-  /* The entry form can be taller than a short laptop window, so the book has to
-     be able to scroll. The scroll lives on .journalBody, not here: `margin: auto`
-     centring counts towards this element's scrollHeight, which made the dialog
-     report ~10px of overflow and draw a full-height scrollbar even when the pages
-     fitted with room to spare. Centring with flex instead keeps the margins out
-     of the measurement, and the inner page still scrolls when it genuinely needs
-     to. .notebook.shutting restores overflow for the closing flight, which
-     animates outside the dialog. */
   max-height: 96svh;
   overflow: visible;
   width: min(880px, 94vw);
@@ -948,9 +940,14 @@
 .notebook .journalBody {
   max-height: 96svh;
   overflow: auto;
-  /* Keep the page itself free of a visible track; it scrolls by wheel, touch,
-     keyboard and the existing page arrows. */
+  width: 100%;
+  padding-bottom: 16px;
   scrollbar-width: thin;
+}
+/* The folding cover travels outside the spread until the dialog closes. */
+.notebook.shutting .journalBody {
+  overflow: visible;
+  animation: none;
 }
 .notebook::backdrop {
   background: #09140fc2;
@@ -967,7 +964,6 @@
   }
 }
 .journalBar,
-.journalLegend,
 .journalActions,
 .notebook button,
 .notebook h2 {
@@ -975,20 +971,27 @@
   align-items: center;
   gap: 10px;
 }
-.journalBar,
-.journalLegend {
+.journalBar {
   color: #fff6dc;
   font-size: 14px;
-  /* Fluid, because these margins decide whether the book fits. At a 768px-tall
-     window the fixed 14/28px versions made the spread 747px inside 737px of
-     room: ten pixels over, which is invisible to look at and still draws a
-     full-height scrollbar. They shrink with the viewport so the book fits on a
-     short laptop screen and keeps its spacing on a tall one. */
+  padding-inline: 7px;
   margin: clamp(7px, 1.4svh, 14px) 0;
 }
-.journalLegend {
-  justify-content: space-between;
-  margin-top: clamp(12px, 2.6svh, 28px);
+.journalBar button:focus-visible {
+  outline: 2px solid #ffda94;
+  outline-offset: 2px;
+}
+.journalBar .closeBook { gap: 6px; }
+.closeBook kbd { padding-left: 4px; font: inherit; font-size: 12px; }
+@media (max-width: 650px) {
+  .closeBook kbd { display: none; }
+  .notebook aside .historyStatus {
+    display: block;
+    margin-left: auto;
+    max-width: 56%;
+    font-size: 11px;
+    text-align: right;
+  }
 }
 .journalBar button {
   padding: 10px;
@@ -1015,8 +1018,7 @@
   box-shadow:
     0 6px #edd9b6,
     0 10px #987344,
-    0 15px #572a18,
-    0 32px 90px #0009;
+    0 15px #572a18;
 }
 .openSpread aside {
   touch-action: pan-y;
@@ -1074,7 +1076,7 @@
   color: #765039;
 }
 .notebook aside > div {
-  max-height: 270px;
+  max-height: min(270px, 32svh);
   overflow: auto;
   margin: 20px 0;
 }
@@ -1304,8 +1306,7 @@
     padding: 19px 22px 44px;
     min-height: 408px;
   }
-  .journalBar,
-  .journalLegend {
+  .journalBar {
     gap: 5px;
     font-size: 12px;
   }
@@ -1320,10 +1321,7 @@
     padding: 10px 13px;
     font-size: 13px;
   }
-  .notebook {
-    max-height: 96svh;
-    overflow: auto;
-  }
+
   .notebook input,
   .notebook textarea {
     font-size: 16px;
@@ -1424,8 +1422,7 @@
     backdrop-filter: blur(0);
   }
 }
-.shutting .journalBar,
-.shutting .journalLegend {
+.shutting .journalBar {
   opacity: 0;
   transition: opacity 0.2s;
 }
@@ -1497,7 +1494,7 @@
 /* ---- Live classification readout ------------------------------------- */
 .demoSlip.withReadout {
   width: min(470px, 90vw);
-  max-height: min(78vh, 760px);
+  max-height: min(82svh, 760px);
   overflow: auto;
   overscroll-behavior: contain;
   text-align: left;
@@ -1624,15 +1621,6 @@
   min-height: 0;
   font-size: 12.5px;
 }
-.leaf .linkAction {
-  border: 0;
-  padding: 0;
-  background: none;
-  font: inherit;
-  color: #305645;
-  text-decoration: underline;
-  cursor: pointer;
-}
 .leaf .entrySeq {
   display: block;
   margin-top: 12px;
@@ -1655,4 +1643,112 @@
   .boiler .demoSlip.withReadout {
     top: 0;
   }
+}
+
+
+/* Keep navigation, paper and the bottom action row together at laptop heights.
+   The body remains scrollable for extreme zoom or an on-screen keyboard. */
+.notebook .openSpread > :is(aside, .leaf),
+.notebook .turnFace {
+  padding-block: clamp(16px, 4svh, 42px) 42px;
+  padding-inline: clamp(20px, 3vw, 38px);
+}
+.notebook .leaf { min-height: clamp(410px, 58svh, 555px); }
+.notebook .dragHint { bottom: 10px; font-size: 12px; }
+.notebook .leaf h2 { margin: 4px 0 10px; }
+.notebook .leaf textarea:not(.seqField) { height: 62px; }
+.notebook .journalActions { margin-top: 10px; }
+.scope .demoSlip.withReadout {
+  width: min(540px, 92vw);
+  padding: clamp(16px, 3svh, 30px) clamp(18px, 4vw, 34px);
+}
+@media (max-height: 820px), (max-width: 650px) {
+  .notebook .openSpread > :is(aside, .leaf),
+  .notebook .turnFace { padding-block: 15px 34px; }
+  .notebook .journalBar { margin: 4px 0 8px; }
+  .notebook .leaf h2 { font-size: 26px; margin: 0 0 5px; }
+  .notebook label { margin: 5px 0; }
+  .notebook .leaf .seqHint { margin: 3px 0; }
+  .notebook .leaf .seqField { height: 68px; min-height: 0; }
+  .notebook .leaf button { padding: 8px 14px; }
+  .scope .withReadout .scoreDial { width: 90px; height: 90px; }
+  .scope .withReadout h3 { margin: 12px 0 4px; }
+  .scope .withReadout .readoutRows > div { padding: 3px 0; }
+  .scope .withReadout .readoutSeq { margin-top: 8px; }
+}
+@media (max-width: 650px) {
+  .notebook .openSpread > aside { padding: 3px 12px; }
+  .notebook .openSpread > aside h2 { font-size: 17px; }
+}
+@media (max-height: 680px) {
+  .notebook .dragHint { display: none; }
+  .notebook .openSpread > .leaf, .notebook .turnFace { padding-block: 12px 16px; min-height: 0; }
+  .notebook .leaf textarea:not(.seqField) { height: 31px; }
+  .notebook .leaf blockquote { max-height: 110px; }
+}
+
+@media (min-width: 851px) and (max-height: 780px) {
+  .theatre header, .theatre footer { padding-block: 8px; }
+  .scope .instrument { width: min(32%, 50svh); }
+  .scope .demoSlip.withReadout { max-height: calc(100svh - 112px); }
+}
+@media (max-width: 850px) {
+  .scope .stage:has(.reveal) { perspective: none; }
+  .scope .reveal { position: fixed; z-index: 20; }
+}
+
+.theatre .closedLog:focus-visible { outline: none; }
+.theatre .closedLog:focus-visible .pointerTag,
+.scope .demoSlip button:focus-visible {
+  outline: 2px solid #b58036;
+  outline-offset: 3px;
+}
+
+/* Keep a three-entry window around the current page, leaving room for examples. */
+.notebook aside .savedPages { margin: 12px 0; overflow: visible; }
+.notebook aside .savedPages button, .notebook aside .lastSaved {
+  display: block; padding: 6px 4px; white-space: nowrap; text-overflow: ellipsis; overflow: hidden;
+}
+.notebook aside .savedPages span { margin-right: 12px; color: #86593c; }
+.noteSamples { border-top: 1px solid #c5a87b99; padding-top: 14px; margin-top: 18px; }
+.noteSamples h3 {
+  display: flex; align-items: center; gap: 7px;
+  font: 500 23px/1.2 "Fraunces Variable", serif;
+}
+.sampleTabs { display: flex; gap: 6px; margin: 10px 0 8px; }
+.notebook .sampleTabs button {
+  width: auto; margin: 0; padding: 6px 12px; border: 1px solid #ad895f;
+  border-radius: 22px; font-size: 13px; transition: background-color .18s;
+}
+.notebook .sampleTabs button[aria-pressed=true] {
+  color: #fff9e7; background: #305645; border-color: #305645;
+}
+.notebook .noteSamples p { font: italic 14px/1.35 Georgia, serif; }
+@media (max-height: 730px) and (min-width: 651px) {
+  .notebook aside h2 { font-size: 24px; margin: 0 0 4px; }
+  .notebook aside .savedPages { margin: 6px 0; }
+  .noteSamples { margin-top: 6px; padding-top: 8px; }
+  .sampleTabs { margin: 6px 0; }
+}
+@media (max-width: 650px) {
+  .notebook .openSpread > aside { flex-wrap: wrap; gap: 0; padding-block: 6px; }
+  .noteSamples { width: 100%; margin: 4px 0 0; padding-top: 4px; }
+  .noteSamples h3 { display: inline-flex; font-size: 15px; }
+  .noteSamples h3 svg { display: none; }
+  .sampleTabs { display: inline-flex; margin: 0 0 0 10px; }
+  .notebook .sampleTabs button { font-size: 12px; padding: 3px 8px; }
+  .notebook .noteSamples p { display: block; font-size: 12px; margin: 4px 0 0; }
+}
+@media (max-width: 650px) and (max-height: 700px) {
+  .notebook .leaf .seqField { height: 42px; }
+  .notebook .leaf > small { display: none; }
+  .notebook .openSpread > .leaf { padding-block: 6px 10px; }
+  .notebook .leaf h2 { font-size: 21px; margin: 0; }
+  .notebook .leaf .seqHint { font-size: 12px; }
+  .notebook .journalActions { margin-top: 4px; }
+}
+
+@media (max-width: 650px) {
+  .notebook aside .lastSaved { display: none; }
+  .notebook aside .historyStatus { display: block; }
 }
