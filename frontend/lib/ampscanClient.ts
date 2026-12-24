@@ -11,10 +11,16 @@
  *
  * Base URL resolution:
  *   NEXT_PUBLIC_API_URL if set, else "/api", which next.config.mjs rewrites to
- *   http://127.0.0.1:8000. The rewrite keeps the call same-origin, so CORS does
- *   not apply in dev. Pointing NEXT_PUBLIC_API_URL straight at
- *   http://127.0.0.1:8000 also works: that origin is in the service's default
- *   allow-list (AMPSCAN_CORS_ORIGINS).
+ *   API_ORIGIN (default http://127.0.0.1:8000). The rewrite keeps the call
+ *   same-origin, so CORS does not apply in dev.
+ *
+ *   In production either point NEXT_PUBLIC_API_URL straight at the deployed API
+ *   (https://<user>-<space>.hf.space), in which case that origin must be listed in
+ *   the service's AMPSCAN_CORS_ORIGINS, or leave it as "/api" and set API_ORIGIN to
+ *   the deployed API so the proxy keeps calls same-origin. Both are build-time
+ *   values: NEXT_PUBLIC_API_URL is inlined into the client bundle and API_ORIGIN is
+ *   read by the rewrite, so changing either needs a redeploy. See
+ *   deploy/space/DEPLOY.md.
  */
 
 export const API_BASE = (process.env.NEXT_PUBLIC_API_URL ?? "/api").replace(/\/+$/, "");
@@ -277,7 +283,10 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     throw new AmpscanApiError(
       0,
       null,
-      `Cannot reach the AMPscan API at ${API_BASE}${path}. Is uvicorn running on port 8000?`
+      `Cannot reach the AMPscan API at ${API_BASE}${path}. ` +
+        (API_BASE.startsWith("/")
+          ? "Is the backend running and API_ORIGIN pointed at it?"
+          : "Check that the API is awake and that this origin is in its CORS allow-list.")
     );
   }
   if (!res.ok) {

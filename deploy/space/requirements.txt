@@ -1,0 +1,17 @@
+# Runtime dependencies for the AMPscan fast-mode inference image (see /Dockerfile).
+#
+# This is deliberately NOT `pip install .[api]`: pyproject's base dependencies pull
+# pandas, pyarrow and openpyxl, which the serving path never imports, and `[dl]` would
+# add torch + transformers (several GB). Verified on 2026-12-24 by importing
+# services.predict_api.main and exercising every route with only these packages
+# installed; torch, transformers, scikit-learn, lightgbm, shap and pandas were absent.
+numpy>=1.26,<3
+scipy>=1.12,<2
+joblib>=1.4,<2
+# 1.32.0 is the version recorded in reports/v31_benchmark/metrics_v31.json.
+onnxruntime>=1.18,<2
+fastapi>=0.111,<1
+uvicorn[standard]>=0.30,<1
+pydantic>=2.7,<3
+# Only used to pull weights from the model repo at container start.
+huggingface_hub>=0.25,<3

@@ -20,12 +20,13 @@ import os
 from pathlib import Path
 from typing import Literal
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from ampscan.constants import ROOT
-from ampscan.models.service import BATCH_MAX_SIZE, get_service
+from ampscan.models.service import BATCH_MAX_SIZE, DeepStackUnavailable, get_service
 
 app = FastAPI(
     title="AMPscan v3.1 AI/ML API",
@@ -43,22 +44,44 @@ _cors_origins = [
     if o.strip()
 ]
 
+# Optional regex, for hosts whose origin is not known ahead of time — notably Vercel
+# preview deployments, which get a fresh subdomain per commit. Example:
+#   AMPSCAN_CORS_ORIGIN_REGEX=https://ampscan-[a-z0-9-]+\.vercel\.app
+_cors_origin_regex = os.environ.get("AMPSCAN_CORS_ORIGIN_REGEX") or None
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_cors_origins,
+    allow_origin_regex=_cors_origin_regex,
     allow_credentials=False,
     allow_methods=["GET", "POST", "OPTIONS"],
     allow_headers=["Content-Type", "Accept", "Authorization"],
 )
 
 
+@app.exception_handler(DeepStackUnavailable)
+def _deep_stack_unavailable(request: Request, exc: DeepStackUnavailable) -> JSONResponse:
+    """Stage 2 was asked for in a fast-mode-only deployment: that is a 503, not a crash."""
+    return JSONResponse(status_code=503, content={"detail": str(exc)})
+
+
 ModeType = Literal["fast", "cascade", "deep"]
+
+# Default inference mode for /predict and /explain-style single-peptide calls. The
+# fast-mode-only deployment image sets AMPSCAN_DEFAULT_MODE=fast so that a request
+# that names no mode does not fall through to a Stage 2 path that cannot run there.
+_DEFAULT_MODE: ModeType = os.environ.get("AMPSCAN_DEFAULT_MODE", "cascade")  # type: ignore[assignment]
+if _DEFAULT_MODE not in ("fast", "cascade", "deep"):
+    _DEFAULT_MODE = "cascade"
 ObjectiveType = Literal["balanced", "maximize_amp", "reduce_toxicity"]
 
 
 class PredictRequest(BaseModel):
     sequence: str = Field(..., min_length=1, max_length=2000, description="Single peptide or 1-record FASTA.")
-    mode: ModeType = Field("cascade", description="fast (54k seq/s ONNX), cascade (auto Meta ESM-2), or deep.")
+    mode: ModeType = Field(
+        _DEFAULT_MODE,
+        description="fast (ONNX student only), cascade (auto Meta ESM-2 escalation), or deep.",
+    )
     target_prior: float | None = Field(
         None,
         gt=0.0,
@@ -201,6 +224,15 @@ def explain(req: ExplainRequest):
     from ampscan.features.biophysical import featurize_many
 
     xb = featurize_many([opt["wild_type"]["seq"]])
+    # TreeSHAP needs the teacher bundle (lightgbm + shap), which the fast-mode-only
+    # deployment image does not carry. Degrade to the mutagenesis heatmap alone rather
+    # than failing the whole call.
+    try:
+        shap_drivers = svc.shap_drivers_one(xb[0], top_k=req.top_shap_k)
+        shap_error = None
+    except (ImportError, FileNotFoundError, RuntimeError) as exc:
+        shap_drivers = []
+        shap_error = f"TreeSHAP drivers unavailable in this deployment: {exc}"
     return {
         "valid": True,
         "error": None,
@@ -210,6 +242,7 @@ def explain(req: ExplainRequest):
         "p_amp": opt["wild_type"]["p_amp"],
         "attribution_method": "primary_model_in_silico_mutagenesis_and_treeshap",
         "residue_sensitivity": opt["residue_sensitivity"],
-        "top_shap_drivers": svc.shap_drivers_one(xb[0], top_k=req.top_shap_k),
+        "top_shap_drivers": shap_drivers,
+        "shap_error": shap_error,
         "physicochemical": opt["wild_type"]["physicochemical"],
     }
