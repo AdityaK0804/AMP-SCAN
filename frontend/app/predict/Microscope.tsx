@@ -3,12 +3,30 @@ import { useEffect, useRef } from "react";
 import * as T from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 
-export default function Microscope({ moving }: { moving: boolean }) {
+export default function Microscope({
+  moving,
+  paused = false,
+}: {
+  moving: boolean;
+  paused?: boolean;
+}) {
   const fly = useRef<(active: boolean) => void>(() => {});
+  const pauseRef = useRef(paused);
+  const cancelRef = useRef<() => void>(() => {});
   const ref = useRef<HTMLCanvasElement>(null);
+
+  useEffect(() => {
+    pauseRef.current = paused;
+    if (paused) cancelRef.current();
+  }, [paused]);
+
   useEffect(() => {
     const canvas = ref.current!;
-    const gl = canvas.getContext("webgl2", { alpha: true, antialias: true });
+    const gl = canvas.getContext("webgl2", {
+      alpha: true,
+      antialias: true,
+      powerPreference: "high-performance",
+    });
     if (!gl) return;
     const renderer = new T.WebGLRenderer({
       canvas,
@@ -16,7 +34,7 @@ export default function Microscope({ moving }: { moving: boolean }) {
       alpha: true,
       antialias: true,
     });
-    renderer.setPixelRatio(Math.min(1.8, devicePixelRatio));
+    renderer.setPixelRatio(Math.min(1.5, devicePixelRatio));
     const scene = new T.Scene();
     const camera = new T.PerspectiveCamera(26, 1, 0.008, 60);
     camera.position.set(-4, 3, 11);
@@ -49,8 +67,8 @@ export default function Microscope({ moving }: { moving: boolean }) {
       return part;
     }
     const box = (w: number, h: number, d: number, r = 0.05) =>
-      new RoundedBoxGeometry(w, h, d, 3, r);
-    const cyl = (r: number, h: number) => new T.CylinderGeometry(r, r, h, 48);
+      new RoundedBoxGeometry(w, h, d, 2, r);
+    const cyl = (r: number, h: number) => new T.CylinderGeometry(r, r, h, 28);
     mesh(box(3.48, 0.24, 2.12, 0.1), black, 0, -2.15, 0);
     mesh(box(3.6, 0.42, 2.24, 0.16), body, 0, -1.92, 0);
     mesh(box(3.4, 0.05, 2.15), green, 0, -2.06, 0);
@@ -105,7 +123,7 @@ export default function Microscope({ moving }: { moving: boolean }) {
       mesh(cyl(0.265, 0.12), black, 0, 0.885, 0, tube);
       mesh(cyl(0.192, 0.025), mat("#051e20"), 0, 0.95, 0, tube);
       mesh(
-        new T.TorusGeometry(0.194, 0.012, 8, 48),
+        new T.TorusGeometry(0.194, 0.012, 8, 32),
         steel,
         0,
         0.965,
@@ -120,6 +138,11 @@ export default function Microscope({ moving }: { moving: boolean }) {
     const prop = canvas.parentElement!;
     const home = camera.position.clone(),
       origin = new T.Vector3();
+    // Reusable scratch vectors avoid per-frame GC allocations during pointer & zoom motion.
+    const scratchFocus = new T.Vector3();
+    const scratchAxis = new T.Vector3();
+    const scratchFrom = new T.Vector3();
+    const scratchLook = new T.Vector3();
     let travel = false,
       started = 0,
       w = 1,
@@ -128,27 +151,26 @@ export default function Microscope({ moving }: { moving: boolean }) {
       cy = 0,
       focal = 1;
     function draw() {
+      frame = 0;
+      if (pauseRef.current && !travel) return;
       const t = travel ? Math.min(1, (performance.now() - started) / 2450) : 0;
       if (!travel) model.rotation.y += (target - model.rotation.y) * 0.14;
-      const focus = eye.getWorldPosition(new T.Vector3());
-      const axis = eye
-        .localToWorld(new T.Vector3(0, 1, 0))
-        .sub(focus)
-        .normalize();
+      eye.getWorldPosition(scratchFocus);
+      scratchAxis.set(0, 1, 0);
+      eye.localToWorld(scratchAxis).sub(scratchFocus).normalize();
       const align = T.MathUtils.smootherstep(t, 0, 0.69);
       const approach = T.MathUtils.smoothstep(t, 0, 1);
       const distance =
-        home.distanceTo(focus) * Math.pow(0.004, Math.pow(approach, 1.8));
-      const from = home
-        .clone()
-        .sub(focus)
+        home.distanceTo(scratchFocus) * Math.pow(0.004, Math.pow(approach, 1.8));
+      scratchFrom
+        .copy(home)
+        .sub(scratchFocus)
         .normalize()
-        .lerp(axis, align)
+        .lerp(scratchAxis, align)
         .normalize();
-      camera.position.copy(focus).addScaledVector(from, distance);
-      camera.lookAt(
-        origin.clone().lerp(focus, T.MathUtils.smootherstep(t, 0, 0.59)),
-      );
+      camera.position.copy(scratchFocus).addScaledVector(scratchFrom, distance);
+      scratchLook.copy(origin).lerp(scratchFocus, T.MathUtils.smootherstep(t, 0, 0.59));
+      camera.lookAt(scratchLook);
       const shift = 1 - T.MathUtils.smootherstep(t, 0, 0.56);
       camera.fov = T.MathUtils.radToDeg(2 * Math.atan(h / (2 * focal)));
       camera.setViewOffset(
@@ -162,9 +184,15 @@ export default function Microscope({ moving }: { moving: boolean }) {
       camera.updateProjectionMatrix();
       renderer.render(scene, camera);
       canvas.dataset.ready = "true";
-      if (travel ? t < 1 : Math.abs(target - model.rotation.y) > 0.001)
+      if (travel ? t < 1 : !pauseRef.current && Math.abs(target - model.rotation.y) > 0.001)
         frame = requestAnimationFrame(draw);
     }
+    cancelRef.current = () => {
+      if (frame) {
+        cancelAnimationFrame(frame);
+        frame = 0;
+      }
+    };
     function resize() {
       const bounds = stage.getBoundingClientRect(),
         box = prop.getBoundingClientRect();
@@ -183,28 +211,27 @@ export default function Microscope({ moving }: { moving: boolean }) {
         height: h + "px",
       });
       renderer.setSize(w, h, false);
-      cancelAnimationFrame(frame);
+      cancelRef.current();
       draw();
     }
     fly.current = (active) => {
       travel = active && !motion.matches;
       started = performance.now();
-      cancelAnimationFrame(frame);
+      cancelRef.current();
       draw();
     };
     function move(e: PointerEvent) {
-      if (travel || motion.matches || e.pointerType !== "mouse") return;
+      if (pauseRef.current || travel || motion.matches || e.pointerType !== "mouse") return;
       target = 0.16 + (0.5 - e.clientX / innerWidth) * 0.55;
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(draw);
+      if (!frame) frame = requestAnimationFrame(draw);
     }
     const ro = new ResizeObserver(resize);
     ro.observe(stage);
     ro.observe(prop);
     resize();
-    window.addEventListener("pointermove", move);
+    window.addEventListener("pointermove", move, { passive: true });
     return () => {
-      cancelAnimationFrame(frame);
+      cancelRef.current();
       ro.disconnect();
       window.removeEventListener("pointermove", move);
       scene.traverse((o) => {

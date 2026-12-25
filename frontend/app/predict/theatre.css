@@ -951,17 +951,17 @@
   animation: none;
 }
 .notebook::backdrop {
-  background: #09140fc2;
-  backdrop-filter: blur(6px);
+  background: rgba(7, 18, 14, 0.78);
 }
 .notebook[open] .journalBody {
-  animation: bookRise 0.55s cubic-bezier(0.18, 0.8, 0.3, 1);
+  animation: bookRise 0.42s cubic-bezier(0.18, 0.8, 0.3, 1);
+  will-change: transform, opacity;
 }
 @keyframes bookRise {
   from {
     opacity: 0;
-    transform: translate(-16vw, 25vh) perspective(800px) rotateX(55deg)
-      rotate(-9deg) scale(0.45);
+    transform: translate(-14vw, 20vh) perspective(800px) rotateX(48deg)
+      rotate(-7deg) scale(0.5);
   }
 }
 .journalBar,
@@ -1359,12 +1359,14 @@
   position: relative;
   perspective: 3800px;
   grid-template-columns: 1fr 1fr;
+  contain: layout style;
 }
 .turnSheet {
   position: absolute;
   inset: 0 0 0 50%;
   transform-origin: left;
   transform-style: preserve-3d;
+  will-change: transform;
   pointer-events: none;
   z-index: 9;
 }
@@ -1402,17 +1404,19 @@
 .stage:has(.notebook[open]) .closedLog {
   visibility: hidden;
 }
+.stage:has(.notebook[open]) .pointerTag svg {
+  animation: none;
+}
 .notebook.shutting {
   overflow: visible;
   pointer-events: none;
 }
 .notebook.shutting::backdrop {
-  animation: clearDesk 0.85s forwards;
+  animation: clearDesk 0.65s forwards;
 }
 @keyframes clearDesk {
   to {
     background: transparent;
-    backdrop-filter: blur(0);
   }
 }
 .shutting .journalBar {
@@ -1424,6 +1428,7 @@
   background: transparent;
   border-color: transparent;
   box-shadow: none;
+  will-change: transform;
 }
 .shutting aside {
   transform-origin: right;

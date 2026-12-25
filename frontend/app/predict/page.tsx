@@ -34,6 +34,7 @@ export default function Theatre() {
   const [lastSeq, setLastSeq] = useState("");
   const [retryDraft, setRetryDraft] = useState<RetryDraft | null>(null);
   const [commitRecord, setCommitRecord] = useState<CommitRecord | null>(null);
+  const [notebookOpen, setNotebookOpen] = useState(false);
   const run = useRef(0);
   const dismiss = useRef<HTMLButtonElement>(null);
   const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -215,7 +216,7 @@ export default function Theatre() {
         </div>
         <Tools scope />
         <div className="instrument">
-          <Apparatus scope moving={stage !== "idle"} />
+          <Apparatus scope moving={stage !== "idle"} paused={notebookOpen} />
           <button
             type="button"
             disabled={stage !== "idle"}
@@ -234,6 +235,7 @@ export default function Theatre() {
           onPlay={play}
           retryDraft={retryDraft}
           commitRecord={commitRecord}
+          onOpenChange={setNotebookOpen}
         />
         <div
           className="pendant"

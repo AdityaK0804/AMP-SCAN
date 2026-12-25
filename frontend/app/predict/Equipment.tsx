@@ -37,13 +37,15 @@ export function Tools({ scope }: { scope: boolean }) {
 export function Apparatus({
   scope,
   moving,
+  paused = false,
 }: {
   scope: boolean;
   moving: boolean;
+  paused?: boolean;
 }) {
   return scope ? (
     <>
-      <Microscope moving={moving} />
+      <Microscope moving={moving} paused={paused} />
       <svg className="optic" aria-hidden="true" viewBox="0 0 360 360">
         <defs>
           <linearGradient id="brass">

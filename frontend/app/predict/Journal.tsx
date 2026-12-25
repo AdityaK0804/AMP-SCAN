@@ -53,12 +53,14 @@ export default function Journal({
   requestOpen,
   retryDraft,
   commitRecord,
+  onOpenChange,
 }: {
   status: string;
   onPlay: (label: string, note: string, seq?: string, fromHistory?: boolean) => void;
   requestOpen: number;
   retryDraft?: RetryDraft | null;
   commitRecord?: CommitRecord | null;
+  onOpenChange?: (open: boolean) => void;
 }) {
   const [entries, setEntries] = useState<Entry[]>([]);
   const [targetPage, setTargetPage] = useState<number | null>(null);
@@ -125,12 +127,16 @@ export default function Journal({
   function open() {
     setPage(null);
     modal.current?.showModal();
+    onOpenChange?.(true);
     modal.current?.focus({ preventScroll: true });
   }
 
   useEffect(() => {
-    if (requestOpen) modal.current?.showModal();
-  }, [requestOpen]);
+    if (requestOpen && !modal.current?.open) {
+      modal.current?.showModal();
+      onOpenChange?.(true);
+    }
+  }, [requestOpen, onOpenChange]);
 
   // Restore a rejected or failed submission into the editable draft with its error inline.
   useEffect(() => {
@@ -140,9 +146,12 @@ export default function Journal({
     setSeq(retryDraft.seq);
     setInlineError(retryDraft.error);
     setUploadedFile(null);
-    if (!modal.current?.open) modal.current?.showModal();
+    if (!modal.current?.open) {
+      modal.current?.showModal();
+      onOpenChange?.(true);
+    }
     requestAnimationFrame(() => seqField.current?.focus({ preventScroll: true }));
-  }, [retryDraft]);
+  }, [retryDraft, onOpenChange]);
 
   // Commit a successfully classified draft into local history so failed/rejected runs
   // never pollute the user's saved notebook pages.
@@ -633,6 +642,7 @@ export default function Journal({
         ref={modal}
         className="notebook"
         aria-label="Lab notebook"
+        onClose={() => onOpenChange?.(false)}
         onCancel={(e) => {
           e.preventDefault();
           void close();

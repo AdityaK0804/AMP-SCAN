@@ -1,5 +1,5 @@
 "use client";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { ArrowDown, ArrowRight, ArrowUpRight, Minus, Plus } from "lucide-react";
 import Access, { Availability } from "./Access";
@@ -47,6 +47,91 @@ function Brand() {
       <Mark />
       AMPscan
     </a>
+  );
+}
+
+type StatSpec = {
+  label: string;
+  target: number | undefined;
+  format: (v: number) => string;
+};
+
+function RibbonStats({ stats }: { stats: StatSpec[] }) {
+  const hostRef = useRef<HTMLDivElement>(null);
+  const [visible, setVisible] = useState(false);
+  const [progress, setProgress] = useState<number[]>(() => stats.map(() => 0));
+  const animatedRef = useRef(false);
+
+  const hasData = stats.some((s) => typeof s.target === "number" && Number.isFinite(s.target));
+
+  useEffect(() => {
+    const el = hostRef.current;
+    if (!el || visible) return;
+    if (typeof IntersectionObserver === "undefined") {
+      setVisible(true);
+      return;
+    }
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setVisible(true);
+          io.disconnect();
+        }
+      },
+      { threshold: 0.2 },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, [visible]);
+
+  const count = stats.length;
+
+  useEffect(() => {
+    if (!visible || !hasData || animatedRef.current) return;
+    animatedRef.current = true;
+
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      setProgress(Array.from({ length: count }, () => 1));
+      return;
+    }
+
+    const duration = 1400;
+    const stagger = 90;
+    const start = performance.now();
+    let raf = 0;
+
+    function tick(now: number) {
+      let done = true;
+      const next = Array.from({ length: count }, (_, i) => {
+        const elapsed = Math.max(0, now - start - i * stagger);
+        const p = Math.min(1, elapsed / duration);
+        if (p < 1) done = false;
+        return 1 - Math.pow(1 - p, 3);
+      });
+      setProgress(next);
+      if (!done) raf = requestAnimationFrame(tick);
+    }
+
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [visible, hasData, count]);
+
+  return (
+    <div className="ribbon" ref={hostRef}>
+      <dl className="wrap">
+        {stats.map((s, i) => {
+          const finalText = s.target != null ? s.format(s.target) : "—";
+          const display =
+            s.target != null ? s.format(s.target * (progress[i] ?? 0)) : "—";
+          return (
+            <div key={s.label}>
+              <dt>{s.label}</dt>
+              <dd aria-label={finalText}>{display}</dd>
+            </div>
+          );
+        })}
+      </dl>
+    </div>
   );
 }
 
@@ -162,30 +247,30 @@ export default function Landing({
         ))}
       </aside>
       <Access report={data?.v31_benchmark} />
-      <div className="ribbon">
-        <dl className="wrap">
-          {[
-            [cohort?.n?.toLocaleString("en-US"), "Test sequences"],
-            [
-              cohort?.metrics?.ampscan_v31_deep_teacher?.roc_auc?.toFixed(4),
-              "Deep ROC-AUC",
-            ],
-            [
-              speed?.toLocaleString("en-US", { maximumFractionDigits: 0 }),
-              "Fast sequences / sec",
-            ],
-            [
-              accuracy != null ? (accuracy * 100).toFixed(2) + "%" : undefined,
-              "Cascade accuracy",
-            ],
-          ].map(([value, label]) => (
-            <div key={label}>
-              <dt>{label}</dt>
-              <dd>{value ?? "—"}</dd>
-            </div>
-          ))}
-        </dl>
-      </div>
+      <RibbonStats
+        stats={[
+          {
+            label: "Test sequences",
+            target: cohort?.n,
+            format: (v) => Math.round(v).toLocaleString("en-US"),
+          },
+          {
+            label: "Deep ROC-AUC",
+            target: cohort?.metrics?.ampscan_v31_deep_teacher?.roc_auc,
+            format: (v) => v.toFixed(4),
+          },
+          {
+            label: "Fast sequences / sec",
+            target: speed,
+            format: (v) => Math.round(v).toLocaleString("en-US"),
+          },
+          {
+            label: "Cascade accuracy",
+            target: accuracy != null ? accuracy * 100 : undefined,
+            format: (v) => v.toFixed(2) + "%",
+          },
+        ]}
+      />
       <section className="wrap chapter" id="comparison">
         <div>
           <div className="micro">Cohort 2b</div>
