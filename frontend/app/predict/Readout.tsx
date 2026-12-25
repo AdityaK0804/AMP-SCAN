@@ -1,13 +1,24 @@
 "use client";
 
+import { useState } from "react";
 import { AlertTriangle, PlugZap, ShieldAlert } from "lucide-react";
-import type { PredictValid } from "@/lib/ampscanClient";
+import type {
+  PredictBatchResponse,
+  PredictValid,
+  ScanResponse,
+} from "@/lib/ampscanClient";
+
+export type ScanValid = Extract<ScanResponse, { valid: true }>;
 
 /** What came back from a classification attempt, as the theatre needs to show it. */
 export type Outcome =
   | { kind: "scoring" }
   /** auxSkipped: the MIC and safety heads were dropped to save the score. */
   | { kind: "scored"; data: PredictValid; auxSkipped?: boolean }
+  /** Multi-FASTA batch classification via /predict-batch. */
+  | { kind: "batch"; data: PredictBatchResponse }
+  /** Sliding-window protein scan via /scan (>100 aa). */
+  | { kind: "scan"; data: ScanValid }
   /** The API accepted the request and rejected the sequence (200, valid:false). */
   | { kind: "rejected"; error: string }
   /** 503: the service is up but started without model weights. */
@@ -70,6 +81,145 @@ function conformalNote(call: string, alpha: number, label: string): string {
   return `Holds at ${pct}% confidence.`;
 }
 
+function BatchReadout({ data, title }: { data: PredictBatchResponse; title: string }) {
+  const [selectedIdx, setSelectedIdx] = useState(0);
+  const ampCount = data.results.filter((r) => r.valid && r.label === "AMP").length;
+  const negCount = data.results.filter((r) => r.valid && r.label !== "AMP").length;
+  const active = data.results[selectedIdx] ?? data.results[0];
+
+  return (
+    <div className="readout batchReadout">
+      <small>
+        {title} · {data.n_total} FASTA records · mode {data.mode}
+      </small>
+      <h2>
+        {ampCount} AMP · {negCount} non-AMP
+      </h2>
+      {data.n_invalid > 0 && (
+        <p className="hint">
+          {data.n_invalid} record{data.n_invalid === 1 ? "" : "s"} could not be scored (outside
+          5–100 aa or non-canonical characters).
+        </p>
+      )}
+
+      <div className="batchList" role="listbox" aria-label="Batch classification results">
+        {data.results.map((row, idx) => {
+          const isSelected = idx === selectedIdx;
+          const badgeClass = !row.valid
+            ? "badgeErr"
+            : row.conformal_call === "Uncertain"
+              ? "badgeUnsure"
+              : row.label === "AMP"
+                ? "badgeAmp"
+                : "badgeNeg";
+          return (
+            <button
+              key={`${row.id}-${idx}`}
+              type="button"
+              role="option"
+              aria-selected={isSelected}
+              className={"batchRow" + (isSelected ? " isSelected" : "")}
+              onClick={() => setSelectedIdx(idx)}
+            >
+              <span className="batchRowId">
+                {row.id || `seq_${idx + 1}`}
+                <small>{row.length} aa</small>
+              </span>
+              <span className="batchRowScore">
+                {row.valid ? row.p_amp.toFixed(3) : "—"}
+              </span>
+              <span className={"batchBadge " + badgeClass}>
+                {row.valid ? row.label : "Invalid"}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      {active && (
+        <div className="batchDetail">
+          <div className="batchDetailHead">
+            <strong>{active.id || `seq_${selectedIdx + 1}`}</strong>
+            <span>
+              {active.valid
+                ? `P(AMP) ${active.p_amp.toFixed(3)} · conformal: ${active.conformal_call}`
+                : "Rejected"}
+            </span>
+          </div>
+          {!active.valid && <p className="batchDetailErr">{active.error}</p>}
+          {active.seq && <code className="readoutSeq">{active.seq}</code>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ScanReadout({ data, title }: { data: ScanValid; title: string }) {
+  const topPeak = data.peaks[0] ?? null;
+  const peakScore = topPeak ? topPeak.max_p_amp : data.top_window.p_amp;
+
+  return (
+    <div className={"readout " + (data.protein_level_call ? "callAmp" : "callNeg")}>
+      <small>
+        {title} · {data.protein_length} aa · window {data.window} (step {data.step})
+      </small>
+      <div className="readoutHead">
+        <Dial value={peakScore} />
+        <div>
+          <h2>
+            {data.n_peaks > 0
+              ? `${data.n_peaks} AMP domain${data.n_peaks === 1 ? "" : "s"}`
+              : "No AMP domain"}
+          </h2>
+          <p className="conformal">
+            {data.n_windows} windows scanned at threshold {n(data.peak_threshold)}.
+          </p>
+        </div>
+      </div>
+
+      {topPeak ? (
+        <>
+          <h3>Top discovered peak</h3>
+          <Rows
+            rows={[
+              [
+                "Domain span",
+                `${topPeak.domain_start}–${topPeak.domain_end} (${topPeak.domain_length} aa)`,
+              ],
+              ["Max P(AMP)", n(topPeak.max_p_amp, 3)],
+              ["Mean P(AMP)", n(topPeak.mean_p_amp, 3)],
+              ["Merged windows", String(topPeak.n_windows)],
+            ]}
+          />
+          <code className="readoutSeq">{topPeak.peak_window_seq}</code>
+          {data.peaks.length > 1 && (
+            <>
+              <h3>Additional peaks ({data.peaks.length - 1})</h3>
+              <Rows
+                rows={data.peaks.slice(1, 5).map((p, i) => [
+                  `Peak ${i + 2} (${p.domain_start}–${p.domain_end})`,
+                  `max ${n(p.max_p_amp, 3)}`,
+                ])}
+              />
+            </>
+          )}
+        </>
+      ) : (
+        <>
+          <h3>Top window</h3>
+          <Rows
+            rows={[
+              ["Position", `${data.top_window.start}–${data.top_window.end}`],
+              ["Peak P(AMP)", n(data.top_window.p_amp, 3)],
+            ]}
+          />
+          <code className="readoutSeq">{data.top_window.seq}</code>
+        </>
+      )}
+    </div>
+  );
+}
+
 export default function Readout({ outcome, title }: { outcome: Outcome; title: string }) {
   if (outcome.kind === "scoring") {
     return (
@@ -79,6 +229,14 @@ export default function Readout({ outcome, title }: { outcome: Outcome; title: s
         <p>Waiting on the AMPscan service.</p>
       </div>
     );
+  }
+
+  if (outcome.kind === "batch") {
+    return <BatchReadout data={outcome.data} title={title} />;
+  }
+
+  if (outcome.kind === "scan") {
+    return <ScanReadout data={outcome.data} title={title} />;
   }
 
   if (outcome.kind !== "scored") {

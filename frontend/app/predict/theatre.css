@@ -1761,3 +1761,291 @@
   .notebook aside .lastSaved { display: none; }
   .notebook aside .historyStatus { display: block; }
 }
+
+/* ---- FASTA upload, parchment scrollbars, inline errors & examples ---- */
+.leaf .seqHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 6px 0 4px;
+}
+.leaf .seqHeader label {
+  margin: 0;
+}
+.leaf .uploadFastaBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 11px;
+  border-radius: 20px;
+  border: 1px solid #9f6c44;
+  background: transparent;
+  color: #321e14;
+  font-size: 12.5px;
+  line-height: 1.2;
+}
+.leaf .uploadFastaBtn:hover {
+  background: #ead4aa70;
+}
+.leaf .seqField {
+  line-height: 31px;
+  background-attachment: local;
+  color-scheme: light;
+  scrollbar-width: thin;
+  scrollbar-color: #b89566 transparent;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  padding: 0 4px;
+}
+.leaf .seqField::-webkit-scrollbar,
+.leaf .entrySeq::-webkit-scrollbar,
+.batchList::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.leaf .seqField::-webkit-scrollbar-track,
+.leaf .entrySeq::-webkit-scrollbar-track,
+.batchList::-webkit-scrollbar-track {
+  background: transparent;
+}
+.leaf .seqField::-webkit-scrollbar-thumb,
+.leaf .entrySeq::-webkit-scrollbar-thumb,
+.batchList::-webkit-scrollbar-thumb {
+  background: #b8956688;
+  border-radius: 999px;
+}
+.leaf .seqField::-webkit-scrollbar-thumb:hover,
+.leaf .entrySeq::-webkit-scrollbar-thumb:hover,
+.batchList::-webkit-scrollbar-thumb:hover {
+  background: #9a7446aa;
+}
+.leaf .seqField.isInvalid {
+  border-color: #9e452766;
+}
+.leaf .seqField.isDragOver {
+  border: 1px dashed #305645;
+  background-color: #3056450d;
+}
+.leaf .fileChipRow {
+  margin-top: 6px;
+}
+.leaf .fileChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1px solid #9f6c4466;
+  background: #ead4aa55;
+  color: #3a2417;
+  font-size: 12px;
+}
+.leaf .fileChip button {
+  padding: 2px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  display: inline-flex;
+  align-items: center;
+}
+/* Understated inline error directly on parchment — no heavy red box or side bar */
+.leaf .seqError {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 6px 0 2px;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: #8c3a1f;
+}
+.leaf .seqError svg {
+  flex: none;
+  margin-top: 2px;
+}
+.leaf .serviceLine {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+}
+.leaf .entrySeq {
+  white-space: pre-wrap;
+  max-height: 140px;
+  overflow: auto;
+  color-scheme: light;
+  scrollbar-width: thin;
+  scrollbar-color: #b89566 transparent;
+}
+.leaf .journalActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.leaf .journalActions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Clickable example chips on left notebook page */
+.noteSamples .exampleChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+.notebook aside .exampleChip {
+  width: auto;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid #9f6c4470;
+  background: #fff9e899;
+  font-size: 12.5px;
+  color: #321e14;
+  line-height: 1.3;
+}
+.notebook aside .exampleChip:hover {
+  background: #ead4aa;
+}
+@media (max-width: 650px) {
+  .noteSamples .exampleChips {
+    display: inline-flex;
+    margin: 0 0 0 8px;
+    gap: 4px;
+  }
+  .notebook aside .exampleChip {
+    padding: 2px 8px;
+    font-size: 11.5px;
+    margin-left: 0;
+  }
+}
+
+/* ---- Readout actions (Edit & retry + Back) & Batch list -------------- */
+.withReadout > .readoutActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+.withReadout > .readoutActions button {
+  min-height: 44px;
+  justify-content: center;
+}
+.scope .demoSlip .secondaryAction {
+  background: transparent;
+  color: #241c15;
+  border: 1px solid #9f6c44;
+}
+@media (max-width: 520px) {
+  .withReadout > .readoutActions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .withReadout > .readoutActions button {
+    width: 100%;
+  }
+}
+
+.batchReadout h2 {
+  margin-top: 6px;
+}
+.batchList {
+  margin-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 190px;
+  overflow: auto;
+  padding-right: 2px;
+  color-scheme: light;
+  scrollbar-width: thin;
+  scrollbar-color: #b89566 transparent;
+}
+.scope .demoSlip .batchRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 9px;
+  border: 1px solid #00000014;
+  background: #00000008;
+  color: #241c15;
+  text-align: left;
+  font-size: 13px;
+}
+.scope .demoSlip .batchRow.isSelected {
+  border-color: #2f6a55;
+  background: #2f6a5514;
+}
+.batchRowId {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.batchRowId small {
+  font-weight: 400;
+  font-size: 12px;
+  color: #7a5f45;
+}
+.batchRowScore {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  font-size: 12.5px;
+}
+.batchBadge {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+.badgeAmp {
+  background: #2f6a5522;
+  color: #215140;
+}
+.badgeNeg {
+  background: #9a632722;
+  color: #7d4e1a;
+}
+.badgeUnsure {
+  background: #7c6f5222;
+  color: #5c5139;
+}
+.badgeErr {
+  background: #8c3a1f22;
+  color: #8c3a1f;
+}
+.batchDetail {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #00000009;
+}
+.batchDetailHead {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12.5px;
+  color: #5c4635;
+}
+.batchDetailHead strong {
+  color: #241c15;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.batchDetailErr {
+  margin: 6px 0 0;
+  font-size: 12.5px;
+  color: #8c3a1f;
+}
+.batchDetail .readoutSeq {
+  margin-top: 8px;
+}
+

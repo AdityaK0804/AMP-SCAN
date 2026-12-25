@@ -4,11 +4,17 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
-import { ArrowDown, RotateCcw } from "lucide-react";
-import Journal from "./Journal";
+import { ArrowDown, Pencil, RotateCcw } from "lucide-react";
+import Journal, { type CommitRecord, type RetryDraft } from "./Journal";
 import Mark from "@/components/Mark";
 import { health } from "@/lib/reports";
-import { scoreWithFallback, classifyFailure } from "@/lib/ampscanClient";
+import {
+  classifyFailure,
+  predictBatch,
+  scanProtein,
+  scoreWithFallback,
+} from "@/lib/ampscanClient";
+import { analyzeInput } from "@/lib/sequence";
 import Readout, { type Outcome } from "./Readout";
 import { Tools, Apparatus } from "./Equipment";
 import "./theatre.css";
@@ -25,9 +31,13 @@ export default function Theatre() {
   const [requestOpen, setOpen] = useState(0);
   const [memo, setMemo] = useState("");
   const [outcome, setOutcome] = useState<Outcome | null>(null);
+  const [lastSeq, setLastSeq] = useState("");
+  const [retryDraft, setRetryDraft] = useState<RetryDraft | null>(null);
+  const [commitRecord, setCommitRecord] = useState<CommitRecord | null>(null);
   const run = useRef(0);
   const dismiss = useRef<HTMLButtonElement>(null);
   const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+
   useEffect(() => {
     let active = true;
     health()
@@ -40,22 +50,24 @@ export default function Theatre() {
         );
       })
       .catch(() => {
-        if (active)
-          setStatus("Service offline. Notes save locally.");
+        if (active) setStatus("Service offline. Notes save locally.");
       });
     router.prefetch("/");
     return () => {
       active = false;
     };
   }, [router]);
+
   useEffect(() => {
     if (!leaving) return;
     const timer = setTimeout(() => router.push("/"), reduced() ? 0 : 570);
     return () => clearTimeout(timer);
   }, [leaving, router]);
+
   useEffect(() => {
     if (stage === "finished") dismiss.current?.focus({ preventScroll: true });
   }, [stage]);
+
   useEffect(() => {
     if (stage !== "moving") return;
     const timer = setTimeout(
@@ -64,9 +76,11 @@ export default function Theatre() {
     );
     return () => clearTimeout(timer);
   }, [stage]);
+
   /** Starts the instrument animation and, when a sequence came with the entry,
-   *  scores it in parallel so the result is ready as the lens comes into focus. */
-  function play(label: string, note: string, seq = "") {
+   *  routes it (single /predict, multi-FASTA /predict-batch, or >100 aa /scan)
+   *  in parallel so the result is ready as the lens comes into focus. */
+  function play(label: string, note: string, seq = "", fromHistory = false) {
     if (stage !== "idle") return;
     setName(label);
     setMemo(note);
@@ -75,28 +89,93 @@ export default function Theatre() {
     // or it would land under this entry's name.
     const token = ++run.current;
     const trimmed = seq.trim();
+    setLastSeq(trimmed);
     if (!trimmed) {
       setOutcome(null);
       return;
     }
+
+    const analysis = analyzeInput(trimmed);
+    if (analysis.kind === "invalid") {
+      setOutcome({ kind: "rejected", error: analysis.error });
+      return;
+    }
+    if (analysis.kind === "empty") {
+      setOutcome(null);
+      return;
+    }
+
     setOutcome({ kind: "scoring" });
+
+    const commitIfNew = () => {
+      if (!fromHistory) {
+        setCommitRecord({ label, seq: trimmed, nonce: token });
+      }
+    };
+
+    const handleFailure = async (err: unknown) => {
+      const failure = await classifyFailure(err);
+      if (token !== run.current) return;
+      setOutcome(
+        failure.kind === "unreachable"
+          ? { kind: "offline", detail: failure.detail }
+          : failure,
+      );
+    };
+
+    if (analysis.kind === "batch") {
+      predictBatch(analysis.records, { mode: "fast", includeMultitask: false })
+        .then((data) => {
+          if (token !== run.current) return;
+          setOutcome({ kind: "batch", data });
+          commitIfNew();
+        })
+        .catch(handleFailure);
+      return;
+    }
+
+    if (analysis.kind === "scan") {
+      scanProtein(trimmed, { window: 25, step: 1, mode: "fast" })
+        .then((data) => {
+          if (token !== run.current) return;
+          if (!data.valid) {
+            setOutcome({ kind: "rejected", error: data.error });
+            return;
+          }
+          setOutcome({ kind: "scan", data });
+          commitIfNew();
+        })
+        .catch(handleFailure);
+      return;
+    }
+
     scoreWithFallback(trimmed)
       .then(({ result, auxSkipped }) => {
         if (token !== run.current) return;
-        setOutcome(
-          result.valid
-            ? { kind: "scored", data: result, auxSkipped }
-            : { kind: "rejected", error: result.error },
-        );
+        if (result.valid) {
+          setOutcome({ kind: "scored", data: result, auxSkipped });
+          commitIfNew();
+        } else {
+          setOutcome({ kind: "rejected", error: result.error });
+        }
       })
-      .catch(async (err: unknown) => {
-        const failure = await classifyFailure(err);
-        if (token !== run.current) return;
-        setOutcome(
-          failure.kind === "unreachable" ? { kind: "offline", detail: failure.detail } : failure,
-        );
-      });
+      .catch(handleFailure);
   }
+
+  const isProblem =
+    outcome !== null &&
+    (outcome.kind === "rejected" ||
+      outcome.kind === "offline" ||
+      outcome.kind === "failed" ||
+      outcome.kind === "no-weights");
+
+  const problemMessage =
+    outcome?.kind === "rejected"
+      ? outcome.error
+      : outcome && "detail" in outcome
+        ? outcome.detail
+        : "";
+
   return (
     <main
       className={
@@ -153,6 +232,8 @@ export default function Theatre() {
           requestOpen={requestOpen}
           status={status}
           onPlay={play}
+          retryDraft={retryDraft}
+          commitRecord={commitRecord}
         />
         <div
           className="pendant"
@@ -233,17 +314,39 @@ export default function Theatre() {
                     <p>Illustrative animation. No sequence was submitted.</p>
                   </>
                 )}
-                <button
-                  ref={dismiss}
-                  onClick={() => {
-                    setStage("idle");
-                    setOutcome(null);
-                    setOpen((v) => v + 1);
-                  }}
-                >
-                  <RotateCcw size={16} />
-                  Back to notebook
-                </button>
+                <div className="readoutActions">
+                  {isProblem && lastSeq && (
+                    <button
+                      ref={dismiss}
+                      type="button"
+                      onClick={() => {
+                        setStage("idle");
+                        setOutcome(null);
+                        setRetryDraft({
+                          seq: lastSeq,
+                          error: problemMessage,
+                          nonce: Date.now(),
+                        });
+                      }}
+                    >
+                      <Pencil size={15} />
+                      Edit &amp; retry
+                    </button>
+                  )}
+                  <button
+                    ref={isProblem && lastSeq ? undefined : dismiss}
+                    type="button"
+                    className={isProblem && lastSeq ? "secondaryAction" : undefined}
+                    onClick={() => {
+                      setStage("idle");
+                      setOutcome(null);
+                      setOpen((v) => v + 1);
+                    }}
+                  >
+                    <RotateCcw size={16} />
+                    Back to notebook
+                  </button>
+                </div>
               </div>
             )}
           </div>

@@ -1,11 +1,14 @@
 "use client";
 import { flushSync } from "react-dom";
-import { useRef, useState, useEffect } from "react";
+import { useMemo, useRef, useState, useEffect } from "react";
 import {
+  AlertTriangle,
   ArrowDown,
   ChevronLeft,
   ChevronRight,
+  Pencil,
   Plus,
+  Upload,
   X,
   BookOpen,
   Bookmark,
@@ -13,6 +16,13 @@ import {
   Check,
 } from "lucide-react";
 import Mark from "@/components/Mark";
+import {
+  analyzeInput,
+  BATCH_CAP,
+  EXAMPLES,
+  MAX_UPLOAD_BYTES,
+  parseRecords,
+} from "@/lib/sequence";
 
 type Entry = {
   label: string;
@@ -22,15 +32,33 @@ type Entry = {
   /** Absent on entries saved before sequences were wired up. */
   seq?: string;
 };
+
+export type RetryDraft = {
+  seq: string;
+  error: string;
+  nonce: number;
+};
+
+export type CommitRecord = {
+  label: string;
+  seq: string;
+  nonce: number;
+};
+
 const storage = "ampscan.preview.journal.1";
+
 export default function Journal({
   status,
   onPlay,
   requestOpen,
+  retryDraft,
+  commitRecord,
 }: {
   status: string;
-  onPlay: (label: string, note: string, seq?: string) => void;
+  onPlay: (label: string, note: string, seq?: string, fromHistory?: boolean) => void;
   requestOpen: number;
+  retryDraft?: RetryDraft | null;
+  commitRecord?: CommitRecord | null;
 }) {
   const [entries, setEntries] = useState<Entry[]>([]);
   const [targetPage, setTargetPage] = useState<number | null>(null);
@@ -39,8 +67,14 @@ export default function Journal({
   const page = selected ?? entries.length;
   const [seq, setSeq] = useState("");
   const [notice, setNotice] = useState("");
+  const [inlineError, setInlineError] = useState("");
+  const [uploadedFile, setUploadedFile] = useState<{ name: string; count: number } | null>(null);
+  const [dragOver, setDragOver] = useState(false);
+
   const cover = useRef<HTMLButtonElement>(null);
   const leaf = useRef<HTMLElement>(null);
+  const seqField = useRef<HTMLTextAreaElement>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
   const turning = useRef(false);
   const closing = useRef(false);
   const drag = useRef<{
@@ -52,10 +86,16 @@ export default function Journal({
   const origin = useRef<{ id: number; x: number; y: number } | null>(null);
   const swiping = useRef(false);
   const modal = useRef<HTMLDialogElement>(null);
+  const lastRetryNonce = useRef(0);
+  const lastCommitNonce = useRef(0);
+
   const current = entries[page],
     latest = entries.length;
   const leftPage = Math.min(page, targetPage ?? page);
   const rightPage = Math.max(page, targetPage ?? page);
+
+  const analysis = useMemo(() => analyzeInput(seq), [seq]);
+
   useEffect(() => {
     try {
       const saved = JSON.parse(localStorage.getItem(storage) ?? "[]");
@@ -71,22 +111,64 @@ export default function Journal({
         )
       )
         throw Error();
-      setEntries(saved.map(entry => ({
-        ...entry,
-        label: entry.label.replace(/^DEMO-(\d+)$/, "Entry $1"),
-      })));
+      setEntries(
+        saved.map((entry) => ({
+          ...entry,
+          label: entry.label.replace(/^DEMO-(\d+)$/, "Entry $1"),
+        })),
+      );
     } catch {
       setNotice("Could not read local history.");
     }
   }, []);
+
   function open() {
     setPage(null);
     modal.current?.showModal();
     modal.current?.focus({ preventScroll: true });
   }
+
   useEffect(() => {
     if (requestOpen) modal.current?.showModal();
   }, [requestOpen]);
+
+  // Restore a rejected or failed submission into the editable draft with its error inline.
+  useEffect(() => {
+    if (!retryDraft || retryDraft.nonce === lastRetryNonce.current) return;
+    lastRetryNonce.current = retryDraft.nonce;
+    setPage(null);
+    setSeq(retryDraft.seq);
+    setInlineError(retryDraft.error);
+    setUploadedFile(null);
+    if (!modal.current?.open) modal.current?.showModal();
+    requestAnimationFrame(() => seqField.current?.focus({ preventScroll: true }));
+  }, [retryDraft]);
+
+  // Commit a successfully classified draft into local history so failed/rejected runs
+  // never pollute the user's saved notebook pages.
+  useEffect(() => {
+    if (!commitRecord || commitRecord.nonce === lastCommitNonce.current) return;
+    lastCommitNonce.current = commitRecord.nonce;
+    setEntries((prev) => {
+      const record: Entry = {
+        label: commitRecord.label,
+        body: "",
+        date: Date.now(),
+        view: "Microscope",
+        seq: commitRecord.seq,
+      };
+      const next = [...prev, record];
+      try {
+        localStorage.setItem(storage, JSON.stringify(next));
+        setNotice("Saved on this device.");
+      } catch {
+        setNotice("Browser storage unavailable. Saved for this visit only.");
+      }
+      setPage(prev.length);
+      return next;
+    });
+  }, [commitRecord]);
+
   function startTurn(direction: number, destination = page + direction) {
     const right = leaf.current;
     if (!right || !direction || turning.current || closing.current || reduced())
@@ -206,19 +288,85 @@ export default function Journal({
       await flight.finished.catch(() => {});
       flight.cancel();
       shell.remove();
-
     }
     dialog.close();
     dialog.classList.remove("shutting");
     closing.current = false;
     after?.();
   }
+
+  async function ingestFile(file: File) {
+    if (file.size > MAX_UPLOAD_BYTES) {
+      setInlineError(
+        `File is too large (${(file.size / (1024 * 1024)).toFixed(1)} MB). Keep FASTA uploads under 2 MB.`,
+      );
+      return;
+    }
+    try {
+      const text = await file.text();
+      const trimmed = text.trim();
+      if (!trimmed) {
+        setInlineError(`"${file.name}" is empty.`);
+        return;
+      }
+      const recs = parseRecords(trimmed);
+      setSeq(trimmed);
+      setUploadedFile({ name: file.name, count: recs.length });
+      const check = analyzeInput(trimmed);
+      setInlineError(check.kind === "invalid" ? check.error : "");
+      requestAnimationFrame(() => seqField.current?.focus({ preventScroll: true }));
+    } catch {
+      setInlineError(`Could not read "${file.name}".`);
+    }
+  }
+
+  function clearUploadedFile() {
+    setUploadedFile(null);
+    if (fileInput.current) fileInput.current.value = "";
+  }
+
+  function loadExample(exampleSeq: string) {
+    setPage(null);
+    clearUploadedFile();
+    setSeq(exampleSeq);
+    setInlineError("");
+    requestAnimationFrame(() => seqField.current?.focus({ preventScroll: true }));
+  }
+
+  function nextLabel(): string {
+    if (uploadedFile) {
+      const stem = uploadedFile.name.replace(/\.[^.]+$/, "").trim();
+      if (stem) return stem;
+    }
+    return "Entry " + String(latest + 1).padStart(2, "0");
+  }
+
   function save(play: boolean) {
     // Trim only. Collapsing whitespace would fold a FASTA header into the
     // residues, and the API would read the whole line as a header.
     const cleaned = seq.trim();
+    const check = analyzeInput(cleaned);
+
+    if (check.kind === "invalid") {
+      setInlineError(check.error);
+      seqField.current?.focus({ preventScroll: true });
+      return;
+    }
+
+    setInlineError("");
+    const label = nextLabel();
+
+    if (play && cleaned) {
+      // Defer persisting to History until scoring succeeds so rejected/offline runs
+      // don't leave broken entries behind.
+      setSeq("");
+      clearUploadedFile();
+      void close(() => onPlay(label, "", cleaned, false));
+      return;
+    }
+
     const record: Entry = {
-      label: "Entry " + String(latest + 1).padStart(2, "0"),
+      label,
       body: "",
       date: Date.now(),
       view: "Microscope",
@@ -234,10 +382,35 @@ export default function Journal({
     setEntries(next);
     setPage(latest);
     setSeq("");
+    clearUploadedFile();
     if (play) {
-      void close(() => onPlay(record.label, record.body, record.seq));
+      void close(() => onPlay(record.label, record.body, record.seq, true));
     }
   }
+
+  function hintText(): string {
+    if (analysis.kind === "single") {
+      return `1 peptide (${analysis.record.seq.length} aa) · Ready to classify.`;
+    }
+    if (analysis.kind === "scan") {
+      return `${analysis.record.seq.length} aa protein · Will run sliding-window scan.`;
+    }
+    if (analysis.kind === "batch") {
+      const parts = [`${analysis.records.length} FASTA records · Batch scoring`];
+      if (analysis.invalidCount > 0) parts.push(`${analysis.invalidCount} invalid will be flagged`);
+      if (analysis.truncated) parts.push(`capped at ${BATCH_CAP}`);
+      return parts.join(" · ") + ".";
+    }
+    return "5–100 standard amino acids, multi-FASTA, or >100 aa protein to scan.";
+  }
+
+  function primaryActionLabel(): string {
+    if (analysis.kind === "batch") return `Score batch (${analysis.records.length})`;
+    if (analysis.kind === "scan") return "Scan protein";
+    if (seq.trim()) return "Save & classify";
+    return "Save & play";
+  }
+
   function renderHistory(index: number, moving = false) {
     const historyStart = Math.max(0, Math.min(index - 1, latest - 3));
     return (
@@ -271,8 +444,22 @@ export default function Journal({
           </button>
         )}
         <section className="noteSamples" aria-label="Examples">
-          <h3><Bookmark size={17} /> Examples</h3>
-          <p>Magainin-2 · LL-37</p>
+          <h3>
+            <Bookmark size={17} /> Examples
+          </h3>
+          <div className="exampleChips">
+            {EXAMPLES.map((ex) => (
+              <button
+                key={ex.id}
+                type="button"
+                className="exampleChip"
+                title={ex.note}
+                onClick={() => loadExample(ex.seq)}
+              >
+                {ex.name}
+              </button>
+            ))}
+          </div>
         </section>
       </aside>
     );
@@ -282,54 +469,137 @@ export default function Journal({
     const current = entries[index];
     return (
       <section className={moving ? "leaf turnFace" : "leaf"} ref={moving ? undefined : leaf}>
-        <small>
-          {current
-            ? new Date(current.date).toLocaleString()
-            : "Microscope"}
-        </small>
+        <small>{current ? new Date(current.date).toLocaleString() : "Microscope"}</small>
         {current ? (
           <>
             <h2>{current.label}</h2>
             <p>{current.view}</p>
             {current.seq && <code className="entrySeq">{current.seq}</code>}
             {current.body && <blockquote>{current.body}</blockquote>}
-            <button
-              className="inkAction"
-              onClick={() => {
-                void close(() => onPlay(current.label, current.body, current.seq));
-              }}
-            >
-              <Play size={15} />
-              {current.seq ? "Classify again" : "Replay animation"}
-            </button>
+            <div className="journalActions">
+              <button
+                className="inkAction"
+                onClick={() => {
+                  void close(() => onPlay(current.label, current.body, current.seq, true));
+                }}
+              >
+                <Play size={15} />
+                {current.seq ? "Classify again" : "Replay animation"}
+              </button>
+              {current.seq && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPage(null);
+                    clearUploadedFile();
+                    setSeq(current.seq ?? "");
+                    setInlineError("");
+                    requestAnimationFrame(() => seqField.current?.focus({ preventScroll: true }));
+                  }}
+                >
+                  <Pencil size={14} />
+                  Edit as new
+                </button>
+              )}
+            </div>
           </>
         ) : (
           <>
             <h2>New entry</h2>
-            <label>
-              Peptide sequence
-              <textarea
-                className="seqField"
-                value={seq}
-                spellCheck={false}
-                placeholder="Enter text here…"
-                maxLength={2000}
-                onChange={(e) => setSeq(e.target.value)}
-              />
-            </label>
-            <p className="seqHint">
-              5 to 100 standard amino acids, or one FASTA record. Leave it empty for the
-              animation alone.
+            <div className="seqHeader">
+              <label htmlFor={moving ? undefined : "notebook-seq-input"}>
+                Peptide or FASTA sequence
+              </label>
+              <button
+                type="button"
+                className="uploadFastaBtn"
+                onClick={() => fileInput.current?.click()}
+              >
+                <Upload size={13} />
+                Upload FASTA
+              </button>
+              {!moving && (
+                <input
+                  ref={fileInput}
+                  type="file"
+                  accept=".fa,.fasta,.faa,.txt"
+                  className="sr-only"
+                  aria-label="Upload FASTA file"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) void ingestFile(f);
+                    e.target.value = "";
+                  }}
+                />
+              )}
+            </div>
+            <textarea
+              id={moving ? undefined : "notebook-seq-input"}
+              ref={moving ? undefined : seqField}
+              className={
+                "seqField" +
+                (inlineError ? " isInvalid" : "") +
+                (dragOver ? " isDragOver" : "")
+              }
+              value={seq}
+              spellCheck={false}
+              placeholder="Paste amino acids, multi-FASTA, or drop a .fasta file…"
+              aria-invalid={inlineError ? true : undefined}
+              aria-describedby={inlineError ? "notebook-seq-error notebook-seq-hint" : "notebook-seq-hint"}
+              onChange={(e) => {
+                setSeq(e.target.value);
+                if (inlineError) setInlineError("");
+                if (uploadedFile && !e.target.value.trim()) clearUploadedFile();
+              }}
+              onDragOver={(e) => {
+                e.preventDefault();
+                setDragOver(true);
+              }}
+              onDragLeave={() => setDragOver(false)}
+              onDrop={(e) => {
+                e.preventDefault();
+                setDragOver(false);
+                const f = e.dataTransfer?.files?.[0];
+                if (f) void ingestFile(f);
+              }}
+            />
+            {uploadedFile && (
+              <div className="fileChipRow">
+                <span className="fileChip">
+                  {uploadedFile.name} · {uploadedFile.count} record
+                  {uploadedFile.count === 1 ? "" : "s"}
+                  <button
+                    type="button"
+                    aria-label="Clear uploaded file"
+                    onClick={() => {
+                      setSeq("");
+                      setInlineError("");
+                      clearUploadedFile();
+                    }}
+                  >
+                    <X size={12} />
+                  </button>
+                </span>
+              </div>
+            )}
+            {inlineError && (
+              <p id="notebook-seq-error" className="seqError" role="alert">
+                <AlertTriangle size={14} aria-hidden="true" />
+                <span>{inlineError}</span>
+              </p>
+            )}
+            <p id="notebook-seq-hint" className="seqHint">
+              {hintText()}
             </p>
-            <p>{status}</p>
+            <p className="serviceLine">{status}</p>
             <div className="journalActions">
-              <button onClick={() => save(false)}>
+              <button type="button" onClick={() => save(false)}>
                 <Check size={16} />
                 Save
               </button>
-              <button className="inkAction" onClick={() => save(true)}>
+              <button type="button" className="inkAction" onClick={() => save(true)}>
                 <Play size={14} />
-                {seq.trim() ? "Save & classify" : "Save & play"}
+                {primaryActionLabel()}
               </button>
             </div>
           </>
@@ -399,8 +669,13 @@ export default function Journal({
               <Plus size={16} />
               New entry
             </button>
-            <button className="closeBook" aria-label="Close notebook" aria-keyshortcuts="Escape"
-              title="Close notebook (Esc)" onClick={() => void close()}>
+            <button
+              className="closeBook"
+              aria-label="Close notebook"
+              aria-keyshortcuts="Escape"
+              title="Close notebook (Esc)"
+              onClick={() => void close()}
+            >
               <kbd aria-hidden="true">Esc</kbd>
               <X size={20} />
             </button>
@@ -411,7 +686,7 @@ export default function Journal({
               if (!e.isPrimary || e.button !== 0 || turning.current || closing.current) return;
               swiping.current = false;
               const target = e.target as HTMLElement;
-              if (target.closest("input,textarea,label,.leaf button")) return;
+              if (target.closest("input,textarea,label,.leaf button,.noteSamples button")) return;
               origin.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
               // Preserve the original button as the tap target until a drag starts.
               target.setPointerCapture(e.pointerId);
