@@ -73,6 +73,40 @@ const bands = points.map((p, i) => {
   if (points[i + 1]?.[4]) residue++;
   return Math.floor(Math.max(0, residue) / 13);
 });
+type ProjectedNode = {
+  x: number;
+  y: number;
+  z: number;
+  element: string;
+  ca: boolean;
+  i: number;
+};
+
+type TraceSegment = {
+  start: ProjectedNode;
+  end: ProjectedNode;
+  z: number;
+};
+
+// Pre-centered coordinates & reusable scratch arrays avoid 600+ per-frame allocations.
+const centered = points.map(([x, y, z, element, ca], i) => ({
+  x: x - center[0],
+  y: y - center[1],
+  z: z - center[2],
+  element,
+  ca,
+  i,
+}));
+const projectedPool: ProjectedNode[] = centered.map((p) => ({
+  x: 0,
+  y: 0,
+  z: 0,
+  element: p.element,
+  ca: p.ca,
+  i: p.i,
+}));
+const caIndices = centered.filter((p) => p.ca).map((p) => p.i);
+
 function molecule(
   c: Brush,
   w: number,
@@ -82,38 +116,37 @@ function molecule(
   trace: boolean,
   sprites: HTMLCanvasElement[],
 ) {
-  const projected = points.map(([x, y, z, element, ca], i) => {
-    x -= center[0];
-    y -= center[1];
-    z -= center[2];
-    const side = x * cos(yaw) + z * sin(yaw),
-      depth = z * cos(yaw) - x * sin(yaw);
-    return {
-      x: side,
-      y: y * cos(pitch) - depth * sin(pitch),
-      z: depth * cos(pitch) + y * sin(pitch),
-      element,
-      ca,
-      i,
-    };
-  });
+  const sy = sin(yaw),
+    cy = cos(yaw),
+    sp = sin(pitch),
+    cp = cos(pitch);
+  for (let idx = 0; idx < centered.length; idx++) {
+    const p = centered[idx];
+    const side = p.x * cy + p.z * sy;
+    const depth = p.z * cy - p.x * sy;
+    const out = projectedPool[idx];
+    out.x = side;
+    out.y = p.y * cp - depth * sp;
+    out.z = depth * cp + p.y * sp;
+  }
   const scale = Math.min(w, h) / 49;
   c.translate(w / 2, h / 2);
   c.scale(scale, scale);
-  const nodes = trace ? projected.filter((p) => p.ca) : projected;
-  const items = trace
+
+  const items: (ProjectedNode | TraceSegment)[] = trace
     ? [
-        ...nodes,
-        ...nodes
-          .slice(1)
-          .map((end, i) => ({
-            start: nodes[i],
-            end,
-            z: (nodes[i].z + end.z) / 2,
-          })),
+        ...caIndices.map((idx) => projectedPool[idx]),
+        ...caIndices.slice(1).map((endIdx, k) => {
+          const start = projectedPool[caIndices[k]];
+          const end = projectedPool[endIdx];
+          return { start, end, z: (start.z + end.z) / 2 };
+        }),
       ]
-    : nodes;
-  for (const node of items.sort((a, b) => a.z - b.z)) {
+    : projectedPool.slice();
+
+  items.sort((a, b) => a.z - b.z);
+  for (let k = 0; k < items.length; k++) {
+    const node = items[k];
     if ("start" in node) {
       c.lineCap = "round";
       c.strokeStyle = colors[bands[node.start.i]];
@@ -155,6 +188,7 @@ export default function Sculpture({
     const reduced = matchMedia("(prefers-reduced-motion: reduce)");
     let visible = false,
       last = 0,
+      lastDraw = 0,
       resumeAt = 0;
     let yaw = 0.72 + view * 0.91,
       pitch = 0.46,
@@ -165,7 +199,7 @@ export default function Sculpture({
     function draw() {
       const w = canvas.clientWidth,
         h = canvas.clientHeight,
-        d = Math.min(1.6, devicePixelRatio);
+        d = Math.min(1.5, devicePixelRatio);
       if (!w || !h) return;
       if (
         canvas.width !== Math.round(w * d) ||
@@ -184,10 +218,18 @@ export default function Sculpture({
     function tick(time: number) {
       frame = 0;
       if (!visible || document.hidden) return;
-      if (!drag && !reduced.matches && time > resumeAt) {
-        yaw += Math.min(48, time - last) * (wave ? 0.00033 : 0.00019);
+      const idle = !drag && !reduced.matches && time > resumeAt;
+      if (idle) {
+        // Throttle passive ambient rotation to ~30fps to cut idle CPU/GPU work in half
+        // while keeping pointer drags and taps at full native refresh rate.
+        if (time - lastDraw < 32) {
+          paint();
+          return;
+        }
+        yaw += Math.min(64, time - last) * (wave ? 0.00033 : 0.00019);
       }
       last = time;
+      lastDraw = time;
       draw();
       if (!drag && !reduced.matches) paint();
     }

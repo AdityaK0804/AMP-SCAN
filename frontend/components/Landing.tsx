@@ -221,9 +221,15 @@ export default function Landing({
             prediction.
           </p>
           <div className="actions">
-            <Link className="primary" href="/metrics">
-              Explore results <ArrowRight size={18} />
+            <Link
+              className="primary"
+              href="/predict"
+              onPointerEnter={warmScene}
+              onFocus={warmScene}
+            >
+              Classify peptides <ArrowRight size={18} />
             </Link>
+            <Link href="/metrics">Explore results</Link>
             <a href="#access">
               Use locally <ArrowDown size={16} />
             </a>

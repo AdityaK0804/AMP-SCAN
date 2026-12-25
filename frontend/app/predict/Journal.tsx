@@ -46,6 +46,7 @@ export type CommitRecord = {
 };
 
 const storage = "ampscan.preview.journal.1";
+const instantStorage = "ampscan.preview.instant.1";
 
 export default function Journal({
   status,
@@ -56,7 +57,13 @@ export default function Journal({
   onOpenChange,
 }: {
   status: string;
-  onPlay: (label: string, note: string, seq?: string, fromHistory?: boolean) => void;
+  onPlay: (
+    label: string,
+    note: string,
+    seq?: string,
+    fromHistory?: boolean,
+    instant?: boolean,
+  ) => void;
   requestOpen: number;
   retryDraft?: RetryDraft | null;
   commitRecord?: CommitRecord | null;
@@ -72,6 +79,7 @@ export default function Journal({
   const [inlineError, setInlineError] = useState("");
   const [uploadedFile, setUploadedFile] = useState<{ name: string; count: number } | null>(null);
   const [dragOver, setDragOver] = useState(false);
+  const [instant, setInstant] = useState(false);
 
   const cover = useRef<HTMLButtonElement>(null);
   const leaf = useRef<HTMLElement>(null);
@@ -121,6 +129,11 @@ export default function Journal({
       );
     } catch {
       setNotice("Could not read local history.");
+    }
+    try {
+      if (localStorage.getItem(instantStorage) === "1") setInstant(true);
+    } catch {
+      // Ignore storage errors
     }
   }, []);
 
@@ -246,7 +259,7 @@ export default function Journal({
     }
     turning.current = false;
   }
-  async function close(after?: () => void) {
+  async function close(after?: () => void, skipAnimation = false) {
     const dialog = modal.current,
       button = cover.current;
     if (!button || !dialog || closing.current) return;
@@ -257,7 +270,7 @@ export default function Journal({
     const spread = dialog.querySelector(".openSpread") as HTMLElement;
     const from = spread.getBoundingClientRect();
     const dest = button.querySelector(".binding")!.getBoundingClientRect();
-    if (!reduced()) {
+    if (!reduced() && !skipAnimation) {
       dialog.classList.add("shutting");
       const shell = button
         .querySelector(".coverFace")!
@@ -370,7 +383,7 @@ export default function Journal({
       // don't leave broken entries behind.
       setSeq("");
       clearUploadedFile();
-      void close(() => onPlay(label, "", cleaned, false));
+      void close(() => onPlay(label, "", cleaned, false, instant), instant);
       return;
     }
 
@@ -489,7 +502,11 @@ export default function Journal({
               <button
                 className="inkAction"
                 onClick={() => {
-                  void close(() => onPlay(current.label, current.body, current.seq, true));
+                  const skip = Boolean(instant && current.seq);
+                  void close(
+                    () => onPlay(current.label, current.body, current.seq, true, skip),
+                    skip,
+                  );
                 }}
               >
                 <Play size={15} />
@@ -600,7 +617,25 @@ export default function Journal({
             <p id="notebook-seq-hint" className="seqHint">
               {hintText()}
             </p>
-            <p className="serviceLine">{status}</p>
+            <div className="serviceRow">
+              <span className="serviceLine">{status}</span>
+              <label className="instantToggle">
+                <input
+                  type="checkbox"
+                  checked={instant}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    setInstant(checked);
+                    try {
+                      localStorage.setItem(instantStorage, checked ? "1" : "0");
+                    } catch {
+                      // Ignore storage errors
+                    }
+                  }}
+                />
+                <span>Instant readout</span>
+              </label>
+            </div>
             <div className="journalActions">
               <button type="button" onClick={() => save(false)}>
                 <Check size={16} />

@@ -35,6 +35,7 @@ export default function Theatre() {
   const [retryDraft, setRetryDraft] = useState<RetryDraft | null>(null);
   const [commitRecord, setCommitRecord] = useState<CommitRecord | null>(null);
   const [notebookOpen, setNotebookOpen] = useState(false);
+  const [instantReveal, setInstantReveal] = useState(false);
   const run = useRef(0);
   const dismiss = useRef<HTMLButtonElement>(null);
   const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -78,19 +79,26 @@ export default function Theatre() {
     return () => clearTimeout(timer);
   }, [stage]);
 
-  /** Starts the instrument animation and, when a sequence came with the entry,
-   *  routes it (single /predict, multi-FASTA /predict-batch, or >100 aa /scan)
-   *  in parallel so the result is ready as the lens comes into focus. */
-  function play(label: string, note: string, seq = "", fromHistory = false) {
+  /** Starts the instrument animation (or jumps straight to readout when `instant`
+   *  is enabled) and routes single/batch/scan sequences in parallel. */
+  function play(
+    label: string,
+    note: string,
+    seq = "",
+    fromHistory = false,
+    instant = false,
+  ) {
     if (stage !== "idle") return;
     setName(label);
     setMemo(note);
-    setStage("moving");
     // Bump first: a sequence-free playback must also drop a pending response,
     // or it would land under this entry's name.
     const token = ++run.current;
     const trimmed = seq.trim();
     setLastSeq(trimmed);
+    const skip = Boolean(instant && trimmed);
+    setInstantReveal(skip);
+    setStage(skip ? "finished" : "moving");
     if (!trimmed) {
       setOutcome(null);
       return;
@@ -184,7 +192,8 @@ export default function Theatre() {
         "scope " +
         stage +
         (light ? " lit" : " dim") +
-        (leaving ? " exiting" : "")
+        (leaving ? " exiting" : "") +
+        (instantReveal ? " instant" : "")
       }
     >
       <header>
@@ -200,7 +209,7 @@ export default function Theatre() {
           priority
           fill
           sizes="100vw"
-          src="/media/optics-wall.png"
+          src="/media/optics-wall.webp"
           alt=""
         />
         <div className="lighting" />
@@ -216,7 +225,7 @@ export default function Theatre() {
         </div>
         <Tools scope />
         <div className="instrument">
-          <Apparatus scope moving={stage !== "idle"} paused={notebookOpen} />
+          <Apparatus scope moving={stage === "moving"} paused={notebookOpen} />
           <button
             type="button"
             disabled={stage !== "idle"}

@@ -1007,13 +1007,14 @@
 }
 .accessBody code {
   display: block;
+  white-space: pre-wrap;
   overflow-wrap: anywhere;
   background: color-mix(in srgb, var(--pop) 8%, var(--paper));
   border: 1px solid var(--rule);
   padding: 16px;
   border-radius: 16px;
   font:
-    14px/1.6 Consolas,
+    13.5px/1.65 Consolas,
     monospace;
   user-select: all;
   margin-bottom: 18px;

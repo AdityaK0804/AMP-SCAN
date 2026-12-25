@@ -6,7 +6,7 @@ import {
   ArrowRight,
   Monitor,
   Terminal,
-  FileJson,
+  Box,
   Download,
   Copy,
 } from "lucide-react";
@@ -14,12 +14,23 @@ import { health, type MetricsResponse } from "@/lib/reports";
 
 const choices = [
   ["Browser", Monitor],
-  ["Terminal", Terminal],
-  ["Agent", FileJson],
+  ["Python CLI", Terminal],
+  ["Docker / API", Box],
 ] as const;
-const command = "python -m json.tool reports/v31_benchmark/metrics_v31.json";
-const prompt =
-  "Read the attached AMPscan benchmark JSON. Compare Deep, Cascade, Fast and Macrel on Cohort 2b using ROC-AUC and accuracy. Quote the sample size, label missing CPU speeds as unreported and distinguish saved measurements from new tests.";
+
+const cliCommand = [
+  'git clone https://github.com/AdityaK0804/AMP-SCAN.git && cd AMP-SCAN',
+  'pip install -e ".[dl,gbdt,api]"   # or ".[api]" for lightweight fast ONNX mode',
+  'AMPSCAN_WEIGHTS_REPO=<hf-user>/ampscan-v31 ampscan-fetch-weights --profile all',
+  'ampscan predict -i peptides.fasta --mode cascade --multitask -o results.tsv',
+].join("\n");
+
+const dockerCommand = [
+  'docker build -t ampscan-api .',
+  'docker run --rm -p 8000:7860 -e AMPSCAN_WEIGHTS_REPO=<hf-user>/ampscan-v31 ampscan-api',
+  '# Or run locally without Docker:',
+  'uvicorn services.predict_api.main:app --host 0.0.0.0 --port 8000',
+].join("\n");
 
 export function Availability() {
   const [status, setStatus] = useState("Checking local service");
@@ -75,10 +86,12 @@ export default function Access({
   }
   async function copy() {
     try {
-      await navigator.clipboard.writeText(choice === 1 ? command : prompt);
-      setMessage("Copied");
+      await navigator.clipboard.writeText(
+        choice === 1 ? cliCommand : dockerCommand,
+      );
+      setMessage("Copied to clipboard");
     } catch {
-      setMessage("Select and copy the text above");
+      setMessage("Select and copy the commands above");
     }
   }
   return (
@@ -105,41 +118,49 @@ export default function Access({
         <h3>
           {
             [
-              "Explore the benchmark",
-              "Read the report offline",
-              "Ask your agent about the results",
+              "Classify peptides or FASTA files in your browser",
+              "Run all models locally via Python CLI",
+              "Serve the FastAPI backend with Docker",
             ][choice]
           }
         </h3>
         <p>
           {
             [
-              "Compare model performance and inspect the test data. The dashboard reads saved results without sending a peptide sequence.",
-              "From the project root, use Python to read the saved benchmark JSON. This command works offline without installing AMPscan or starting a server.",
-              "Download the aggregate report, attach it to a file-capable agent and use the question below. Only the benchmark file is included.",
+              "Paste a single peptide, upload a multi-FASTA batch (up to 2,000 sequences), or scan a full precursor protein directly on the web.",
+              "Install the full stack for Meta ESM-2 Cascade/Deep, MIC potency, toxicity safety, and precursor scanning—or use fast ONNX mode on CPU alone.",
+              "Launch the self-contained inference API locally on port 8000 for batch screening, sliding-window scans, and automated pipelines.",
             ][choice]
           }
         </p>
-        {choice !== 0 && <code>{choice === 1 ? command : prompt}</code>}
+        {choice !== 0 && <code>{choice === 1 ? cliCommand : dockerCommand}</code>}
         <div className="accessLinks">
           {choice === 0 ? (
-            <Link href="/metrics">
-              View results <ArrowRight size={16} />
+            <Link href="/predict">
+              Open classifier <ArrowRight size={16} />
             </Link>
           ) : (
             <button onClick={copy}>
               <Copy size={15} />
-              {choice === 1 ? "Copy command" : "Copy question"}
+              Copy commands
             </button>
           )}
-          {choice !== 1 && (
+          {choice === 0 ? (
             <button
               disabled={!report?.cohort_2b_clean_ood?.metrics}
               onClick={save}
             >
               <Download size={16} />
-              Download JSON
+              Download benchmark JSON
             </button>
+          ) : (
+            <a
+              href="https://github.com/AdityaK0804/AMP-SCAN#readme"
+              target="_blank"
+              rel="noreferrer"
+            >
+              Full setup guide ↗
+            </a>
           )}
         </div>
         <small role="status">{message}</small>
